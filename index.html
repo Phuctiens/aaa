@@ -1,0 +1,2772 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartTKB Cloud — Xếp Lịch Học &amp; Lưu Bản Đồ HUST</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    // Safe Tailwind config loader (prevents ReferenceError if CDN is delayed)
+    function configureTailwind() {
+      if (typeof window.tailwind !== 'undefined') {
+        window.tailwind.config = {
+          theme: {
+            extend: {
+              fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+              colors: {
+                hust: {
+                  50: '#fef2f2', 100: '#fee2e2', 200: '#fecaca',
+                  500: '#ef4444', 600: '#dc2626', 700: '#b91c1c',
+                  800: '#991b1b', 900: '#7f1d1d'
+                }
+              }
+            }
+          }
+        };
+      }
+    }
+  </script>
+  <script src="https://cdn.tailwindcss.com" onload="configureTailwind()"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    input[type="range"] { accent-color: #b91c1c; }
+    @keyframes conflictPulse { 0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.55)} 50%{box-shadow:0 0 0 6px rgba(220,38,38,0)} }
+    .conflict-flash { animation: conflictPulse .8s ease-in-out 3; }
+    .campus-pin { touch-action: none; }
+    @media print { body { background: #fff !important; } .no-print { display: none !important; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-20 right-4 z-[80] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] pointer-events-none no-print"></div>
+
+  <!-- ==================== AUTH MODAL (LOGIN / REGISTER) ==================== -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 bg-hust-700 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+          <div>
+            <h3 class="text-base font-bold leading-tight">Tài khoản SmartTKB Cloud</h3>
+            <p class="text-[11px] text-hust-100">Lưu riêng bản đồ &amp; thời khóa biểu 24/24</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAuthModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div id="auth-cloud-status" class="p-3 rounded-xl text-xs font-medium bg-slate-50 border border-slate-200 text-slate-600"></div>
+
+        <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+          <button type="button" id="auth-tab-login" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-xs">Đăng nhập</button>
+          <button type="button" id="auth-tab-register" onclick="switchAuthTab('register')" class="py-2 rounded-lg text-xs font-bold text-slate-600">Đăng ký mới</button>
+        </div>
+
+        <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-3">
+          <div id="auth-name-wrap" class="hidden space-y-1">
+            <label class="block text-xs font-semibold text-slate-700">Họ tên / MSSV</label>
+            <input id="auth-display-name" type="text" placeholder="VD: Nguyễn Văn A - 20231234" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-hust-600" />
+          </div>
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold text-slate-700">Email</label>
+            <input id="auth-email" type="email" required placeholder="sinhvien@sis.hust.edu.vn" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-hust-600" />
+          </div>
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold text-slate-700">Mật khẩu (tối thiểu 6 ký tự)</label>
+            <input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-hust-600" />
+          </div>
+          <button type="submit" id="auth-submit-btn" class="w-full py-2.5 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-sm font-bold shadow-sm transition-colors">Đăng nhập</button>
+        </form>
+
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="shrink mx-3 text-[11px] font-semibold text-slate-400">HOẶC</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+
+        <button type="button" onclick="continueAsGuest()" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors">
+          Dùng thử nhanh (Chế độ Khách)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SAVED TIMETABLES DRAWER ==================== -->
+  <div id="saved-drawer-backdrop" class="hidden fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-xs flex justify-end no-print" onclick="if(event.target===this) closeSavedDrawer()">
+    <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="folder-heart" class="w-5 h-5 text-hust-700"></i>
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Lịch học đã lưu của bạn</h3>
+            <p id="saved-drawer-sub" class="text-[11px] text-slate-500">Đồng bộ riêng theo tài khoản</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeSavedDrawer()" class="p-1.5 rounded-xl hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="saved-timetables-list" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60"></div>
+    </div>
+  </div>
+
+  <!-- ==================== SAVE TIMETABLE NAME MODAL ==================== -->
+  <div id="save-tkb-modal" class="hidden fixed inset-0 z-[68] flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="bookmark-plus" class="w-4 h-4 text-hust-700"></i> Lưu phương án TKB</h3>
+        <button type="button" onclick="closeSaveTkbModal()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-1.5">
+        <label class="block text-xs font-semibold text-slate-700">Tên bản lưu mới</label>
+        <input id="save-tkb-name-input" type="text" placeholder="VD: Kỳ 20262 - PA1 Ít đi bộ" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-hust-600" />
+        <p id="save-tkb-copy-hint" class="hidden text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5"></p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeSaveTkbModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Hủy</button>
+        <button type="button" onclick="confirmSaveTimetable()" class="px-4 py-2 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-xs font-bold">Lưu vào tài khoản</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SMART CLASS SWITCHER MODAL ==================== -->
+  <div id="class-picker-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="picker-course-code" class="px-2.5 py-0.5 rounded-lg bg-hust-700 text-white text-xs font-extrabold"></span>
+            <h3 id="picker-course-name" class="text-sm sm:text-base font-bold text-slate-900 truncate"></h3>
+            <span id="picker-total-badge" class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold"></span>
+          </div>
+          <p id="picker-subtitle" class="text-xs text-slate-500 mt-0.5">So sánh trùng lịch &amp; chênh lệch quãng đường đi bộ.</p>
+        </div>
+        <button type="button" onclick="closeClassPickerModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="px-5 py-3 border-b border-slate-200 bg-white space-y-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div class="sm:col-span-7 relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="picker-search-input" type="text" oninput="renderClassPickerList()" placeholder="Tìm Mã lớp, Phòng (D8, C7...), Thứ (T2..T7) hoặc Ghi chú..." class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-hust-600" />
+          </div>
+          <div class="sm:col-span-5">
+            <select id="picker-sort-select" onchange="renderClassPickerList()" class="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl bg-white font-medium text-slate-700">
+              <option value="best">Phù hợp nhất (0 trùng + Ít đi bộ + Đúng lớp)</option>
+              <option value="walk">Đi bộ ít nhất</option>
+              <option value="seats">Còn nhiều chỗ nhất (SLĐK thấp)</option>
+              <option value="time">Thứ / Tiết sớm nhất</option>
+              <option value="code">Mã lớp tăng dần</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <label id="picker-wrap-noconflict" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 cursor-pointer">
+              <input id="picker-chk-noconflict" type="checkbox" checked onchange="renderClassPickerList()" class="accent-emerald-600" />
+              <span>Chỉ lớp không trùng</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-xs font-semibold text-sky-800 cursor-pointer">
+              <input id="picker-chk-hasseats" type="checkbox" onchange="renderClassPickerList()" class="accent-sky-600" />
+              <span>Chỉ lớp còn chỗ</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input id="picker-chk-note" type="checkbox" onchange="renderClassPickerList()" class="accent-hust-700" />
+              <span>Đúng lớp (Ghi chú)</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 cursor-pointer">
+              <input id="picker-chk-morning" type="checkbox" onchange="renderClassPickerList()" class="accent-amber-600" />
+              <span>Sáng</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-50 border border-orange-200 text-xs font-semibold text-orange-800 cursor-pointer">
+              <input id="picker-chk-afternoon" type="checkbox" onchange="renderClassPickerList()" class="accent-orange-600" />
+              <span>Chiều</span>
+            </label>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="setPickerDayFilter(0)" data-pday="0" class="picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white">Tất cả</button>
+            <button type="button" onclick="setPickerDayFilter(2)" data-pday="2" class="picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">T2</button>
+            <button type="button" onclick="setPickerDayFilter(3)" data-pday="3" class="picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">T3</button>
+            <button type="button" onclick="setPickerDayFilter(4)" data-pday="4" class="picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">T4</button>
+            <button type="button" onclick="setPickerDayFilter(5)" data-pday="5" class="picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">T5</button>
+            <button type="button" onclick="setPickerDayFilter(6)" data-pday="6" class="picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">T6</button>
+            <button type="button" onclick="setPickerDayFilter(7)" data-pday="7" class="picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">T7</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="picker-options-list" class="flex-1 overflow-y-auto p-4 space-y-2.5 bg-slate-50/70"></div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-between text-xs text-slate-500">
+        <span id="picker-footer-count">0 lớp</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="picker-unlock-btn" onclick="unlockPickerCourse()" class="hidden px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold">🔓 Bỏ khóa</button>
+          <button type="button" onclick="closeClassPickerModal()" class="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-hust-700 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-base font-extrabold tracking-tight text-slate-900 leading-none">SmartTKB Cloud</h1>
+            <span id="cloud-mode-pill" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">Khách</span>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden sm:block">Xếp Lịch Học &amp; Lưu Bản Đồ HUST 24/24</p>
+        </div>
+      </div>
+
+      <nav class="hidden lg:flex items-center gap-1">
+        <button type="button" onclick="goToStep(1)" id="nav-step-1" class="nav-step-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold">
+          <span class="nav-badge w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold">1</span><span>Nhập dữ liệu</span>
+        </button>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300"></i>
+        <button type="button" onclick="goToStep(2)" id="nav-step-2" class="nav-step-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold">
+          <span class="nav-badge w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold">2</span><span>Tiêu chí &amp; Bản đồ</span>
+        </button>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300"></i>
+        <button type="button" onclick="goToStep(3)" id="nav-step-3" class="nav-step-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold">
+          <span class="nav-badge w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold">3</span><span>Kết quả TKB</span>
+        </button>
+      </nav>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button type="button" onclick="loadSampleData()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-hust-50 hover:bg-hust-100 text-hust-700 border border-hust-200 text-xs font-semibold">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Dữ liệu mẫu HUST</span>
+        </button>
+
+        <button type="button" onclick="openSavedDrawer()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">
+          <i data-lucide="folder-heart" class="w-3.5 h-3.5 text-hust-700"></i>
+          <span class="hidden md:inline">Lịch đã lưu</span>
+          <span id="saved-count-pill" class="px-1.5 py-0.2 rounded-full bg-hust-700 text-white text-[10px] font-bold">0</span>
+        </button>
+
+        <div id="header-user-area" class="flex items-center gap-1.5">
+          <button type="button" onclick="openAuthModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs">
+            <i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>Đăng nhập</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex lg:hidden border-t border-slate-100 bg-slate-50 px-2 py-1.5 justify-around gap-1">
+      <button type="button" onclick="goToStep(1)" id="mob-step-1" class="mob-step-btn flex-1 text-xs font-semibold py-1.5 rounded-lg text-center">1. Nhập dữ liệu</button>
+      <button type="button" onclick="goToStep(2)" id="mob-step-2" class="mob-step-btn flex-1 text-xs font-semibold py-1.5 rounded-lg text-center">2. Tiêu chí &amp; Bản đồ</button>
+      <button type="button" onclick="goToStep(3)" id="mob-step-3" class="mob-step-btn flex-1 text-xs font-semibold py-1.5 rounded-lg text-center">3. Kết quả TKB</button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN ==================== -->
+  <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- ==================== STEP 1: NHẬP DỮ LIỆU ==================== -->
+    <section id="step-1" class="step-section space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Bước 1: Nhập file Excel TKB &amp; Học phần cần xếp</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Tự động nhận diện dòng tiêu đề, Kíp Sáng/Chiều 12 tiết HUST, cặp lớp kèm LT+BT và số tín chỉ.</p>
+        </div>
+        <button type="button" onclick="goToStep(2)" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-sm font-semibold shadow-sm">
+          <span>Tiếp tục: Tiêu chí &amp; Bản đồ</span><i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT (7 cols): Excel Upload & Preview -->
+        <div class="lg:col-span-7 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i data-lucide="file-spreadsheet" class="w-5 h-5"></i></div>
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">1. File Excel Thời khóa biểu</h3>
+                  <p class="text-xs text-slate-500">Hỗ trợ .xlsx, .xls, .csv — đọc trực tiếp trên trình duyệt</p>
+                </div>
+              </div>
+              <span id="excel-status-badge" class="hidden px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"></span>
+            </div>
+
+            <div class="space-y-3">
+              <div id="excel-dropzone" class="relative flex flex-col items-center justify-center w-full py-7 px-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 hover:bg-slate-100/80 hover:border-hust-500 transition-colors text-center space-y-2">
+                <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="sr-only" />
+                <label for="excelFileInput" class="cursor-pointer flex flex-col items-center gap-2 w-full">
+                  <i data-lucide="upload-cloud" class="w-9 h-9 text-slate-400"></i>
+                  <p class="text-sm font-semibold text-slate-700">Bấm chọn hoặc kéo thả file Excel (.xlsx, .xls, .csv)</p>
+                  <p class="text-xs text-slate-400">Tự động bỏ qua dòng tiêu đề gộp, tách Sáng/Chiều, ghép cặp LT+BT</p>
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label for="excelFileInput" class="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-xs sm:text-sm font-semibold shadow-xs">
+                  <i data-lucide="folder-open" class="w-4 h-4"></i><span>Chọn file Excel từ máy</span>
+                </label>
+                <div id="excel-inline-status" class="hidden flex-1 min-w-[200px] px-3 py-2 rounded-lg text-xs font-medium"></div>
+              </div>
+
+              <!-- Paste Excel / Google Sheets Link -->
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <label for="excel-url-input" class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <i data-lucide="link-2" class="w-3.5 h-3.5 text-hust-700"></i>
+                  <span>Hoặc dán link Excel / Google Sheets công khai</span>
+                </label>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input id="excel-url-input" type="url" placeholder="https://docs.google.com/spreadsheets/d/... hoặc link .xlsx / .csv" class="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-hust-600" />
+                  <button type="button" id="btn-load-excel-url" onclick="loadExcelFromUrl()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold shrink-0 transition-colors">
+                    <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i><span>Tải từ link</span>
+                  </button>
+                </div>
+                <details class="text-[11px] text-slate-600 pt-0.5">
+                  <summary class="cursor-pointer font-semibold text-slate-700 hover:text-hust-700 select-none">⚙️ Cấu hình API trung gian cho SharePoint HUST (tùy chọn)</summary>
+                  <div class="mt-2 space-y-1.5">
+                    <input id="excel-proxy-input" type="url" placeholder="Để trống nếu chạy chung trên Vercel (/api/fetch-excel), hoặc dán https://ten-app.vercel.app/api/fetch-excel" class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-hust-600" />
+                    <p class="text-[10.5px] text-slate-500">Khi triển khai gói Vercel kèm file <code>api/fetch-excel.js</code>, ứng dụng sẽ tự dùng <code>/api/fetch-excel</code> để đọc thẳng link SharePoint HUST mà không cần tải tay.</p>
+                  </div>
+                </details>
+                <p class="text-[11px] text-slate-500">Hỗ trợ Google Sheets (chia sẻ công khai), SharePoint/OneDrive HUST (qua API trung gian hoặc tải nhanh <code>?download=1</code>), link trực tiếp <code>.xlsx/.xls/.csv</code> hoặc GitHub raw.</p>
+              </div>
+            </div>
+
+            <!-- Column Mapping -->
+            <div id="excel-mapping-panel" class="hidden space-y-3 pt-4 border-t border-slate-100">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-sm font-bold text-slate-800 flex items-center gap-1.5"><i data-lucide="columns-3" class="w-4 h-4 text-hust-700"></i> Sheet, Dòng tiêu đề &amp; Ánh xạ cột</h4>
+                <button type="button" onclick="applyExcelMapping()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Áp dụng lại</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="space-y-1">
+                  <label class="block text-[11px] font-semibold text-slate-600">Chọn Sheet</label>
+                  <select id="excel-sheet-select" onchange="onExcelSheetChange(this.value)" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"></select>
+                </div>
+                <div class="space-y-1">
+                  <label class="block text-[11px] font-semibold text-slate-600">Dòng tiêu đề thực tế</label>
+                  <div class="flex items-center gap-2">
+                    <input id="excel-header-row-input" type="number" min="1" max="30" value="1" onchange="onHeaderRowChange(this.value)" class="w-20 px-2.5 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white" />
+                    <span id="excel-header-hint" class="text-[11px] text-emerald-700 font-medium"></span>
+                  </div>
+                </div>
+              </div>
+              <div id="excel-mapping-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+            </div>
+
+            <!-- Preview Table -->
+            <div id="excel-preview-panel" class="hidden space-y-2.5 pt-4 border-t border-slate-100">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-sm font-bold text-slate-800">Xem trước lớp mở (tối đa 50 dòng)</h4>
+                <div id="excel-summary-stats" class="text-xs font-semibold text-slate-600"></div>
+              </div>
+              <input id="excel-preview-search" type="text" oninput="renderExcelPreviewTable()" placeholder="Tìm nhanh Mã HP, Mã lớp, Kíp, Phòng, Ghi chú..." class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />
+              <div class="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-50 text-slate-600 sticky top-0 border-b border-slate-200">
+                    <tr>
+                      <th class="px-2.5 py-2">Mã HP</th><th class="px-2 py-2">TC</th><th class="px-2.5 py-2">Mã lớp</th>
+                      <th class="px-2.5 py-2">Loại/Kèm</th><th class="px-2 py-2">Thứ</th><th class="px-2 py-2">Kíp</th>
+                      <th class="px-2 py-2">Tiết</th><th class="px-2.5 py-2">Giờ</th><th class="px-2 py-2">Phòng</th><th class="px-2 py-2">SLĐK</th><th class="px-2.5 py-2">Ghi chú</th>
+                    </tr>
+                  </thead>
+                  <tbody id="excel-preview-tbody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT (5 cols): OCR / Paste & Selected Courses + Credit Tracker -->
+        <div class="lg:col-span-5 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><i data-lucide="scan-text" class="w-5 h-5"></i></div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">2. Nhập danh sách học phần</h3>
+                <p class="text-xs text-slate-500">Quét ảnh OCR (Ctrl+V) hoặc dán từ cổng đăng ký</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+              <button type="button" id="tab-btn-ocr" onclick="switchExtractTab('ocr')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs flex items-center justify-center gap-1.5"><i data-lucide="image" class="w-3.5 h-3.5 text-blue-600"></i><span>Quét ảnh (OCR)</span></button>
+              <button type="button" id="tab-btn-paste" onclick="switchExtractTab('paste')" class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 flex items-center justify-center gap-1.5"><i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-emerald-600"></i><span>Dán văn bản</span></button>
+            </div>
+
+            <div id="panel-ocr" class="space-y-3">
+              <div id="image-dropzone" class="flex flex-col items-center justify-center w-full py-5 px-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 hover:bg-blue-50/40 hover:border-blue-400 transition-colors text-center">
+                <input id="imgFileInput" type="file" accept="image/*" multiple class="sr-only" />
+                <label for="imgFileInput" class="cursor-pointer flex flex-col items-center gap-1.5 w-full">
+                  <i data-lucide="image-plus" class="w-7 h-7 text-slate-400"></i>
+                  <p class="text-xs font-semibold text-slate-700">Bấm chọn ảnh, kéo thả hoặc <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-mono">Ctrl+V</kbd></p>
+                </label>
+              </div>
+              <div id="ocr-images-area" class="hidden space-y-2.5">
+                <div id="ocr-thumbnails" class="flex flex-wrap gap-2"></div>
+                <button type="button" id="btn-run-ocr" onclick="runClientOCR()" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold">
+                  <i data-lucide="scan-line" class="w-4 h-4"></i><span>Quét ảnh lấy Mã học phần (OCR)</span>
+                </button>
+              </div>
+              <div id="ocr-progress-box" class="hidden space-y-1.5 p-3 rounded-xl bg-blue-50 border border-blue-200">
+                <div class="flex justify-between text-xs font-semibold text-blue-800"><span id="ocr-progress-text">Đang quét...</span><span id="ocr-progress-pct">0%</span></div>
+                <div class="w-full h-2 bg-blue-100 rounded-full overflow-hidden"><div id="ocr-progress-bar" class="h-full bg-blue-600 rounded-full transition-all" style="width:0%"></div></div>
+              </div>
+            </div>
+
+            <div id="panel-paste" class="hidden space-y-3">
+              <textarea id="paste-textarea" rows="4" placeholder="Dán danh sách môn từ cổng đăng ký...&#10;VD: MI1131 Giải tích III 179569" class="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl"></textarea>
+              <button type="button" onclick="extractFromPastedText()" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold"><i data-lucide="sparkles" class="w-4 h-4"></i><span>Trích xuất ngay</span></button>
+            </div>
+          </div>
+
+          <!-- Selected Courses & Credit Tracker -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="book-open-check" class="w-5 h-5 text-hust-700"></i>
+                <span>Học phần cần xếp</span>
+                <span id="selected-count-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-hust-100 text-hust-700">0</span>
+              </h3>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="saveSettingsToCloud()" class="text-xs font-semibold text-blue-600 hover:text-blue-800" title="Lưu danh sách môn & cài đặt vào tài khoản">💾 Đồng bộ</button>
+                <button type="button" onclick="clearSelectedCourses()" class="text-xs font-medium text-slate-400 hover:text-red-600">Xóa hết</button>
+              </div>
+            </div>
+
+            <!-- Credit Tracker -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><i data-lucide="graduation-cap" class="w-4 h-4 text-hust-700"></i> Theo dõi Số tín chỉ</span>
+                <span id="credit-total-badge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-slate-900 text-white">0 TC</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div><label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Mục tiêu ĐK</label><input id="input-registered-credits" type="number" min="0" max="40" step="0.5" value="0" oninput="onCreditSettingChange()" class="w-full px-2 py-1 text-xs font-bold border border-slate-300 rounded-lg bg-white text-hust-700" /></div>
+                <div><label class="block text-[10px] font-semibold text-slate-600 mb-0.5">TC ngoài (GDTC)</label><input id="input-extra-credits" type="number" min="0" max="20" step="0.5" value="0" oninput="onCreditSettingChange()" class="w-full px-2 py-1 text-xs font-semibold border border-slate-300 rounded-lg bg-white" /></div>
+                <div><label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Giới hạn tối đa</label><input id="input-max-credits" type="number" min="1" max="40" step="0.5" value="24" oninput="onCreditSettingChange()" class="w-full px-2 py-1 text-xs font-semibold border border-slate-300 rounded-lg bg-white" /></div>
+              </div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div id="credit-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all" style="width:0%"></div></div>
+              <div id="credit-status-badges" class="flex flex-wrap gap-1.5 text-[11px] font-semibold"></div>
+            </div>
+
+            <div class="flex gap-2">
+              <input id="manual-course-input" list="excel-courses-datalist" type="text" placeholder="Gõ Mã HP (VD: ET3210)..." class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+              <datalist id="excel-courses-datalist"></datalist>
+              <button type="button" onclick="addManualCourse()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shrink-0">+ Thêm</button>
+            </div>
+            <div id="selected-courses-container" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: TIÊU CHÍ & BẢN ĐỒ HUST ==================== -->
+    <section id="step-2" class="step-section hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Bước 2: Tiêu chí tối ưu &amp; Bản đồ khuôn viên HUST</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Ưu tiên lớp của bạn theo cột Ghi chú, tùy chỉnh tọa độ bản đồ HUST và lưu lên Cloud.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="goToStep(1)" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold">← Quay lại</button>
+          <button type="button" onclick="runOptimizerAndShowStep3()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-sm font-semibold shadow-sm"><i data-lucide="cpu" class="w-4 h-4"></i><span>Chạy tối ưu TKB →</span></button>
+        </div>
+      </div>
+
+      <!-- 1. GHI CHÚ PRIORITY -->
+      <div class="bg-white rounded-2xl border-2 border-hust-100 p-6 shadow-xs space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-hust-50 text-hust-700 flex items-center justify-center"><i data-lucide="user-check" class="w-5 h-5"></i></div>
+            <div><h3 class="text-base font-bold text-slate-900">1. Ưu tiên lớp của bạn (Kiểm tra cột Ghi chú)</h3><p class="text-xs text-slate-500">Khớp khóa, lớp sinh viên hoặc chương trình trong Excel.</p></div>
+          </div>
+          <div id="note-match-summary" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">Chưa nhập từ khóa</div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-800">Từ khóa lớp/khóa muốn chọn <span class="font-normal text-slate-500">(phẩy cách nhau)</span></label>
+            <input id="note-include-input" type="text" oninput="updateNoteMatchSummary()" placeholder="VD: ĐTVT, K70, K68..." class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl" />
+            <div id="note-suggested-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-800">Từ khóa cần tránh</label>
+            <input id="note-exclude-input" type="text" oninput="updateNoteMatchSummary()" placeholder="VD: CTTT, ELITECH, SIE..." class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl" />
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="appendKeyword('note-exclude-input','CTTT')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">+ CTTT</button>
+              <button type="button" onclick="appendKeyword('note-exclude-input','ELITECH')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">+ ELITECH</button>
+              <button type="button" onclick="appendKeyword('note-exclude-input','SIE')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">+ SIE</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-3 border-t border-slate-100 items-center">
+          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex items-start gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer"><input id="note-mode-prefer" type="radio" name="note-mode" value="prefer" checked class="mt-0.5 accent-hust-700" /><div><div class="text-xs font-bold">Ưu tiên cộng điểm</div><div class="text-[11px] text-slate-500">Ưu tiên cao lớp khớp Ghi chú.</div></div></label>
+            <label class="flex items-start gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer"><input id="note-mode-strict" type="radio" name="note-mode" value="strict" class="mt-0.5 accent-hust-700" /><div><div class="text-xs font-bold">Lọc cứng (bắt buộc nếu có)</div><div class="text-[11px] text-slate-500">Chỉ xét lớp khớp Ghi chú.</div></div></label>
+          </div>
+          <div class="lg:col-span-5 space-y-1.5">
+            <div class="flex justify-between"><label class="text-xs font-bold">Trọng số ưu tiên</label><span id="val-slider-note-weight" class="px-2 py-0.5 rounded-full text-xs font-bold bg-hust-50 text-hust-700">85 / 100</span></div>
+            <input id="slider-note-weight" type="range" min="0" max="100" value="85" class="w-full h-2 bg-slate-200 rounded-lg" oninput="document.getElementById('val-slider-note-weight').textContent=this.value+' / 100'" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. INTERACTIVE HUST CAMPUS MAP -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-hust-50 text-hust-700 flex items-center justify-center"><i data-lucide="map" class="w-5 h-5"></i></div>
+            <div>
+              <h3 class="text-base font-bold text-slate-900">2. Bản đồ khuôn viên HUST &amp; Tọa độ tòa nhà</h3>
+              <p class="text-xs text-slate-500">Đã nạp sẵn 36 tòa nhà chuẩn Bách Khoa. Có thể tải ảnh bản đồ riêng, kéo ghim và lưu lên Cloud.</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="mapImageInput" type="file" accept="image/*" class="sr-only" />
+            <label for="mapImageInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5"></i><span>Tải ảnh bản đồ</span>
+            </label>
+            <button type="button" onclick="saveMapToCloud()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-xs font-bold shadow-xs">
+              <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i><span>💾 Lưu bản đồ vào tài khoản</span>
+            </button>
+            <button type="button" id="btn-clear-map-img" onclick="clearUploadedMapImage()" class="hidden px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold">Xóa ảnh nền</button>
+            <button type="button" onclick="resetDefaultBuildings()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Khôi phục HUST</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" id="map-mode-drag" onclick="setMapMode('drag')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white">Kéo-thả ghim</button>
+            <button type="button" id="map-mode-pin" onclick="setMapMode('pin')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-200">+ Chấm thêm tòa mới</button>
+            <button type="button" id="map-mode-calibrate" onclick="setMapMode('calibrate')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-200">Đo 2 điểm hiệu chỉnh (m)</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-slate-600">Chiều rộng bản đồ:</span>
+            <input id="map-width-slider" type="range" min="200" max="2000" step="10" value="850" oninput="onMapWidthMetersChange(this.value)" class="w-28 sm:w-36 h-1.5 bg-slate-200 rounded-lg" />
+            <span id="map-width-meters-label" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-xs font-bold text-hust-700">850m</span>
+          </div>
+        </div>
+
+        <div id="map-mode-subbar" class="hidden p-3 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="lg:col-span-8 space-y-1.5">
+            <div id="campus-map-dropzone" class="relative w-full rounded-xl border-2 border-slate-200 bg-slate-100 overflow-hidden select-none">
+              <img id="campus-map-img" src="" alt="Bản đồ HUST" class="hidden w-full h-auto block pointer-events-none select-none" />
+              <div id="campus-default-svg-wrap" class="w-full"><svg id="campus-svg-bg" viewBox="0 0 800 500" class="w-full h-auto block bg-white"></svg></div>
+              <svg id="campus-overlay-svg" viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+              <div id="campus-pins-layer" class="absolute inset-0 z-20"></div>
+            </div>
+            <p class="text-[11px] text-slate-500">💡 Mẹo: Tải ảnh bản đồ HUST của bạn lên — các ghim C1..C10, D3..D9, B1..B13, TC đã được căn sẵn vị trí chuẩn! Bấm 2 ghim liên tiếp để đo khoảng cách đi bộ.</p>
+          </div>
+          <div class="lg:col-span-4 space-y-2.5">
+            <div class="flex gap-1.5">
+              <input id="add-bldg-code" type="text" placeholder="Mã tòa (VD: D7)" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg uppercase" />
+              <input id="add-bldg-x" type="number" min="0" max="100" placeholder="X%" class="w-14 px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              <input id="add-bldg-y" type="number" min="0" max="100" placeholder="Y%" class="w-14 px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              <button type="button" onclick="addOrUpdateBuilding()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold shrink-0">+</button>
+            </div>
+            <div class="max-h-72 overflow-y-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-600 sticky top-0 border-b border-slate-200">
+                  <tr><th class="px-2.5 py-2">Tòa</th><th class="px-2 py-2">X%</th><th class="px-2 py-2">Y%</th><th class="px-2 py-2 text-right">Xóa</th></tr>
+                </thead>
+                <tbody id="buildings-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. TIME & WALKING SLIDERS -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="sliders" class="w-5 h-5 text-amber-600"></i> 3. Tiêu chí thời gian &amp; di chuyển</h3>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="space-y-4">
+            <div class="space-y-1"><div class="flex justify-between"><label class="text-sm font-semibold">Giảm quãng đường đi bộ liền kề</label><span id="val-slider-distance" class="px-2 py-0.5 rounded-full text-xs font-bold bg-hust-50 text-hust-700">9 / 10</span></div><input id="slider-distance" type="range" min="0" max="10" value="9" class="w-full h-2 bg-slate-200 rounded-lg" oninput="document.getElementById('val-slider-distance').textContent=this.value+' / 10'" /></div>
+            <div class="space-y-1"><div class="flex justify-between"><label class="text-sm font-semibold">Giảm tiết trống giữa các ca</label><span id="val-slider-gaps" class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700">7 / 10</span></div><input id="slider-gaps" type="range" min="0" max="10" value="7" class="w-full h-2 bg-slate-200 rounded-lg" oninput="document.getElementById('val-slider-gaps').textContent=this.value+' / 10'" /></div>
+            <div class="space-y-1"><div class="flex justify-between"><label class="text-sm font-semibold">Ít ngày đi học trong tuần</label><span id="val-slider-days" class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">6 / 10</span></div><input id="slider-days" type="range" min="0" max="10" value="6" class="w-full h-2 bg-slate-200 rounded-lg" oninput="document.getElementById('val-slider-days').textContent=this.value+' / 10'" /></div>
+          </div>
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer"><input id="chk-avoid-early" type="checkbox" class="accent-hust-700" /><span class="text-xs font-semibold">Tránh tiết 1 (06:45)</span></label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer"><input id="chk-avoid-late" type="checkbox" checked class="accent-hust-700" /><span class="text-xs font-semibold">Tránh tiết 11–12</span></label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer"><input id="chk-avoid-full" type="checkbox" checked class="accent-hust-700" /><span class="text-xs font-semibold">Tránh lớp đã đầy</span></label>
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold text-slate-700">Chọn ngày muốn nghỉ trọn vẹn:</div>
+              <div class="grid grid-cols-6 gap-1.5">
+                <label class="flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold cursor-pointer"><input type="checkbox" name="avoid-day" value="2" class="accent-hust-700" />T2</label>
+                <label class="flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold cursor-pointer"><input type="checkbox" name="avoid-day" value="3" class="accent-hust-700" />T3</label>
+                <label class="flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold cursor-pointer"><input type="checkbox" name="avoid-day" value="4" class="accent-hust-700" />T4</label>
+                <label class="flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold cursor-pointer"><input type="checkbox" name="avoid-day" value="5" class="accent-hust-700" />T5</label>
+                <label class="flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold cursor-pointer"><input type="checkbox" name="avoid-day" value="6" class="accent-hust-700" />T6</label>
+                <label class="flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold cursor-pointer"><input type="checkbox" name="avoid-day" value="7" class="accent-hust-700" />T7</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button type="button" onclick="runOptimizerAndShowStep3()" class="w-full py-3.5 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2"><i data-lucide="cpu" class="w-4 h-4"></i><span>Tìm 10 Thời khóa biểu tối ưu nhất →</span></button>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 3: KẾT QUẢ TKB & CLOUD SAVE ==================== -->
+    <section id="step-3" class="step-section hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Bước 3: Kết quả TKB, Đổi mã lớp &amp; Lưu Cloud</h2>
+          <p class="text-sm text-slate-500">Bấm "⇄ Đổi lớp" trên từng môn để chọn mã lớp riêng hoặc bấm "Lưu lịch này" vào tài khoản.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="goToStep(2)" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold">← Tiêu chí</button>
+          <button type="button" id="btn-undo-swap" onclick="undoLastSwap()" disabled class="px-3 py-2 rounded-xl bg-white border border-slate-300 disabled:opacity-40 text-slate-700 text-xs font-semibold">Hoàn tác</button>
+          <button type="button" onclick="openSaveTkbModal()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs"><i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i><span>Lưu lịch này</span></button>
+          <button type="button" onclick="copySelectedClassCodes()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Copy Mã lớp</button>
+          <button type="button" onclick="exportActivePlanExcel()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Xuất Excel</button>
+          <button type="button" onclick="window.print()" class="px-3 py-2 rounded-xl bg-hust-700 hover:bg-hust-800 text-white text-xs font-semibold">In / PDF</button>
+        </div>
+      </div>
+
+      <!-- Conflict Diagnosis -->
+      <div id="conflict-diagnosis-box" class="hidden bg-red-50 rounded-2xl border-2 border-red-200 p-4 space-y-2.5">
+        <div class="font-bold text-sm text-red-900 flex items-center gap-2"><i data-lucide="alert-octagon" class="w-5 h-5 text-red-600"></i> Không có phương án 0 trùng — Đã nạp phương án ít trùng nhất:</div>
+        <div id="conflict-diagnosis-list" class="space-y-1.5 text-xs text-red-900 bg-white rounded-xl p-3 border border-red-200"></div>
+      </div>
+
+      <div id="results-area" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs no-print">
+          <div id="solution-selector" class="flex items-stretch gap-2.5 overflow-x-auto pb-1"></div>
+        </div>
+
+        <div id="saved-sync-banner" class="hidden rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900 no-print"></div>
+
+        <div id="live-conflict-bar" class="rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2"></div>
+
+        <!-- Grid (9) + Sidebar (3) -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <div class="xl:col-span-9 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-slate-900 text-sm" id="active-plan-heading">Phương án #1</div>
+              <div class="flex items-center gap-3 text-xs text-slate-600">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> ≤150m</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> 150–350m</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> &gt;350m</span>
+              </div>
+            </div>
+            <div class="overflow-x-auto p-3">
+              <div class="min-w-[800px]">
+                <div class="grid grid-cols-[86px_repeat(6,1fr)] gap-1.5 mb-2">
+                  <div class="text-xs font-bold text-slate-500 text-center py-2 bg-slate-100 rounded-lg">Tiết / Giờ</div>
+                  <div class="text-xs font-bold text-slate-800 text-center py-2 bg-slate-100 rounded-lg">Thứ 2</div>
+                  <div class="text-xs font-bold text-slate-800 text-center py-2 bg-slate-100 rounded-lg">Thứ 3</div>
+                  <div class="text-xs font-bold text-slate-800 text-center py-2 bg-slate-100 rounded-lg">Thứ 4</div>
+                  <div class="text-xs font-bold text-slate-800 text-center py-2 bg-slate-100 rounded-lg">Thứ 5</div>
+                  <div class="text-xs font-bold text-slate-800 text-center py-2 bg-slate-100 rounded-lg">Thứ 6</div>
+                  <div class="text-xs font-bold text-slate-800 text-center py-2 bg-slate-100 rounded-lg">Thứ 7</div>
+                </div>
+                <div id="timetable-grid-body" class="grid grid-cols-[86px_repeat(6,1fr)] gap-1.5" style="height: 768px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="xl:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden no-print">
+            <div class="px-4 py-3 border-b border-slate-100 bg-slate-50">
+              <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-700">Học phần &amp; Đổi mã lớp</h3>
+            </div>
+            <div id="smart-courses-sidebar" class="p-3 space-y-2.5 max-h-[768px] overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <!-- Daily Walking Route Visualizer -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+            <div class="font-bold text-slate-900 text-sm flex items-center gap-2"><i data-lucide="route" class="w-4 h-4 text-hust-700"></i> Bản đồ lộ trình di chuyển trong ngày</div>
+            <div id="route-day-tabs" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div class="lg:col-span-8">
+              <div class="relative w-full rounded-xl border border-slate-200 bg-slate-100 overflow-hidden">
+                <img id="route-map-img" src="" alt="Bản đồ lộ trình" class="hidden w-full h-auto block" />
+                <div id="route-default-svg-wrap" class="w-full"><svg id="route-svg-bg" viewBox="0 0 800 500" class="w-full h-auto block bg-white"></svg></div>
+                <svg id="route-overlay-svg" viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+                <div id="route-markers-layer" class="absolute inset-0 pointer-events-none z-20"></div>
+              </div>
+            </div>
+            <div class="lg:col-span-4 space-y-3">
+              <div id="route-day-summary" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs"></div>
+              <div id="route-steps-list" class="space-y-2 max-h-72 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detail Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 font-bold text-sm text-slate-900">Danh sách chi tiết lớp đăng ký</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr><th class="px-4 py-2.5">Mã HP</th><th class="px-4 py-2.5">Tên học phần</th><th class="px-4 py-2.5">TC</th><th class="px-4 py-2.5">Mã lớp</th><th class="px-4 py-2.5">Lớp kèm</th><th class="px-4 py-2.5">SLĐK</th><th class="px-4 py-2.5">Lịch học &amp; Phòng</th><th class="px-4 py-2.5">Ghi chú</th></tr>
+              </thead>
+              <tbody id="selected-plan-tbody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+              <tfoot id="selected-plan-tfoot" class="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-900"></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODULE SCRIPT (FIREBASE + APP LOGIC) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      updateProfile, signOut, onAuthStateChanged, signInWithCustomToken, signInAnonymously
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, getDoc, collection, addDoc, deleteDoc, getDocs
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 0. FIREBASE CONFIGURATION (Dán config của bạn vào đây khi deploy 24/24)
+    // =========================================================================
+    const USER_FIREBASE_CONFIG = {
+          apiKey: "AIzaSyBNGduDid5DkEBGHjLPoYNdABZDzF0Ks0M",
+          authDomain: "weba-85500.firebaseapp.com",
+          projectId: "weba-85500",
+          storageBucket: "weba-85500.firebasestorage.app",
+          messagingSenderId: "415752862951",
+          appId: "1:415752862951:web:3845ab89179bb111877642",
+          measurementId: "G-EZ0903DX3W"
+      };
+
+    const ENV_APP_ID = typeof __app_id !== 'undefined' ? __app_id : null;
+    const ENV_FB_CFG = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const ACTIVE_FB_CFG = (ENV_FB_CFG && ENV_FB_CFG.apiKey) ? ENV_FB_CFG : (USER_FIREBASE_CONFIG.apiKey ? USER_FIREBASE_CONFIG : null);
+
+    let fbApp = null, fbAuth = null, fbDb = null;
+    let currentUser = null; // Firebase User object or null (Guest)
+    let authTabMode = 'login';
+
+    // Helper: Firestore path respecting strict environment rules if in Canvas, or standard users/{uid} when self-hosted
+    function userColRef(colName) {
+      if (!fbDb || !currentUser) return null;
+      if (ENV_APP_ID) return collection(fbDb, 'artifacts', ENV_APP_ID, 'users', currentUser.uid, colName);
+      return collection(fbDb, 'users', currentUser.uid, colName);
+    }
+    function userDocRef(colName, docId) {
+      if (!fbDb || !currentUser) return null;
+      if (ENV_APP_ID) return doc(fbDb, 'artifacts', ENV_APP_ID, 'users', currentUser.uid, colName, docId);
+      return doc(fbDb, 'users', currentUser.uid, colName, docId);
+    }
+
+    // =========================================================================
+    // 1. CONSTANTS & PRE-LOADED HUST CAMPUS COORDINATES
+    // =========================================================================
+    const PERIOD_TIMES = [
+      { p: 1,  start: '06:45', end: '07:30', kip: 'Sáng',  sub: 'S1' },
+      { p: 2,  start: '07:35', end: '08:20', kip: 'Sáng',  sub: 'S2' },
+      { p: 3,  start: '08:25', end: '09:10', kip: 'Sáng',  sub: 'S3' },
+      { p: 4,  start: '09:20', end: '10:05', kip: 'Sáng',  sub: 'S4' },
+      { p: 5,  start: '10:10', end: '10:55', kip: 'Sáng',  sub: 'S5' },
+      { p: 6,  start: '11:00', end: '11:45', kip: 'Sáng',  sub: 'S6' },
+      { p: 7,  start: '12:30', end: '13:15', kip: 'Chiều', sub: 'C1' },
+      { p: 8,  start: '13:20', end: '14:05', kip: 'Chiều', sub: 'C2' },
+      { p: 9,  start: '14:10', end: '14:55', kip: 'Chiều', sub: 'C3' },
+      { p: 10, start: '15:05', end: '15:50', kip: 'Chiều', sub: 'C4' },
+      { p: 11, start: '15:55', end: '16:40', kip: 'Chiều', sub: 'C5' },
+      { p: 12, start: '16:45', end: '17:30', kip: 'Chiều', sub: 'C6' },
+    ];
+
+    const HUST_DEFAULT_BUILDINGS = {
+      // Top-left C-zone
+      'C1': { x: 24, y: 18 }, 'C2': { x: 14, y: 26 }, 'C3': { x: 34, y: 24 },
+      'C4': { x: 35, y: 30 }, 'C5': { x: 35, y: 35 }, 'C6': { x: 46, y: 29 },
+      'C7': { x: 46, y: 35 }, 'C8': { x: 47, y: 41 }, 'C9': { x: 13, y: 35 }, 'C10': { x: 35, y: 40 },
+      // Bottom-left D-zone
+      'D4': { x: 9, y: 57 }, 'D6': { x: 18, y: 58 }, 'D8': { x: 18, y: 62 },
+      'THƯ VIỆN': { x: 35, y: 55 }, 'D9': { x: 36, y: 63 }, 'D3': { x: 45, y: 48 },
+      'D5': { x: 45, y: 55 }, 'D3-5': { x: 49, y: 51 }, 'D7': { x: 45, y: 59 },
+      // Right B/A/TC-zone
+      'B6': { x: 59, y: 25 }, 'B5': { x: 67, y: 25 }, 'B7': { x: 59, y: 31 },
+      'B9': { x: 67, y: 31 }, 'B7BIS': { x: 58, y: 36 }, 'B8': { x: 58, y: 41 },
+      'B13': { x: 75, y: 23 }, 'B4': { x: 80, y: 31 }, 'B3': { x: 75, y: 36 },
+      'B10': { x: 75, y: 41 }, 'B1': { x: 65, y: 52 }, 'NHÀ F': { x: 68, y: 56 },
+      'A15': { x: 75, y: 54 }, 'A17': { x: 76, y: 60 }, 'NHÀ T': { x: 92, y: 58 },
+      'T': { x: 92, y: 58 }, 'TC': { x: 64, y: 76 }, 'NHÀ ĐA NĂNG': { x: 68, y: 70 },
+      'SÂN VẬN ĐỘNG': { x: 80, y: 82 },
+    };
+
+    const COURSE_PALETTE = [
+      { bg: 'bg-rose-50', border: 'border-rose-500', text: 'text-rose-900', badge: 'bg-rose-100 text-rose-800' },
+      { bg: 'bg-blue-50', border: 'border-blue-500', text: 'text-blue-900', badge: 'bg-blue-100 text-blue-800' },
+      { bg: 'bg-emerald-50', border: 'border-emerald-500', text: 'text-emerald-900', badge: 'bg-emerald-100 text-emerald-800' },
+      { bg: 'bg-amber-50', border: 'border-amber-500', text: 'text-amber-900', badge: 'bg-amber-100 text-amber-800' },
+      { bg: 'bg-violet-50', border: 'border-violet-500', text: 'text-violet-900', badge: 'bg-violet-100 text-violet-800' },
+      { bg: 'bg-cyan-50', border: 'border-cyan-500', text: 'text-cyan-900', badge: 'bg-cyan-100 text-cyan-800' },
+      { bg: 'bg-fuchsia-50', border: 'border-fuchsia-500', text: 'text-fuchsia-900', badge: 'bg-fuchsia-100 text-fuchsia-800' },
+      { bg: 'bg-teal-50', border: 'border-teal-500', text: 'text-teal-900', badge: 'bg-teal-100 text-teal-800' },
+    ];
+
+    const MAPPING_FIELDS = [
+      { key: 'courseCode',  label: 'Mã HP *',            patterns: ['ma_hp', 'ma hp', 'mahp', 'course code'] },
+      { key: 'courseName',  label: 'Tên học phần',       patterns: ['ten_hp', 'ten hp', 'tenhp', 'course name'] },
+      { key: 'credits',     label: 'Số TC / Khối lượng', patterns: ['so_tc', 'so tc', 'tin_chi', 'khoi_luong', 'khoi luong', 'tc', 'credit'] },
+      { key: 'classCode',   label: 'Mã lớp *',           patterns: ['ma_lop', 'ma lop', 'malop', 'class id'] },
+      { key: 'linkedClass', label: 'Mã lớp kèm',         patterns: ['ma_lop_kem', 'ma lop kem', 'lop_kem', 'lop kem', 'kem'] },
+      { key: 'classType',   label: 'Loại lớp',           patterns: ['loai_lop', 'loai lop', 'type', 'loai'] },
+      { key: 'day',         label: 'Thứ *',              patterns: ['thu', 'day', 'ngay'] },
+      { key: 'time',        label: 'Thời gian / Tiết',   patterns: ['thoi_gian', 'thoi gian', 'tiet', 'gio'] },
+      { key: 'startPeriod', label: 'Tiết BĐ',            patterns: ['bd', 'bat_dau', 'bat dau', 'tiet bd'] },
+      { key: 'endPeriod',   label: 'Tiết KT',            patterns: ['kt', 'ket_thuc', 'ket thuc', 'tiet kt'] },
+      { key: 'shift',       label: 'Kíp (Sáng/Chiều)',   patterns: ['kip', 'buoi', 'shift'] },
+      { key: 'room',        label: 'Phòng học',          patterns: ['phong', 'room'] },
+      { key: 'weeks',       label: 'Tuần học',           patterns: ['tuan', 'week'] },
+      { key: 'enrolled',    label: 'SL đã ĐK (SV)',      patterns: ['sl_dk', 'sl dk', 'sldk', 'da_dk', 'da dk', 'so_dk', 'so dk', 'dang_ky', 'dang ky', 'si_so', 'si so', 'enrolled'] },
+      { key: 'maxEnroll',   label: 'SL tối đa (Max)',    patterns: ['max_dk', 'max dk', 'sl_max', 'sl max', 'slmax', 'toi_da', 'toi da', 'chi_tieu', 'chi tieu', 'max', 'capacity'] },
+      { key: 'status',      label: 'Trạng thái',         patterns: ['trang_thai', 'trang thai', 'status'] },
+      { key: 'note',        label: 'Ghi chú (Lớp SV)',   patterns: ['ghi_chu', 'ghi chu', 'note', 'lop_sv', 'chuong_trinh', 'ma_ql'] },
+    ];
+
+    const state = {
+      currentStep: 1,
+      workbook: null,
+      excelFileName: '',
+      excelUrl: '',
+      excelProxyUrl: '',
+      activeSheetName: '',
+      headerRowIndex: 0,
+      excelHeaders: [],
+      rawExcelRows: [],
+      columnMapping: {},
+      parsedSessions: [],
+      coursesMap: {},
+      selectedCourses: [],
+      registeredCredits: 0,
+      extraCredits: 0,
+      maxCredits: 24,
+      ocrImages: [],
+      buildings: JSON.parse(JSON.stringify(HUST_DEFAULT_BUILDINGS)),
+      mapImageDataUrl: '',
+      mapWidthMeters: 850,
+      mapAspectRatio: 0.625,
+      mapMode: 'drag',
+      pendingPinName: '',
+      calibratePoints: [],
+      measurePins: [],
+      solutions: [],
+      activeSolutionIdx: 0,
+      swapHistory: [],
+      activeRouteDay: 2,
+      lastConfig: null,
+      savedTimetables: [], // Cloud or Guest in-memory saved plans
+      activeSavedOrigin: null, // Tracks opened saved timetable without mutating it
+      picker: { courseCode: null, context: 'step3', dayFilter: 0 },
+    };
+
+    // =========================================================================
+    // 2. UTILITIES
+    // =========================================================================
+    const escapeHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const normCode = s => String(s || '').trim().toUpperCase().replace(/\s+/g, '');
+    const normVN = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+    function normClassType(raw) {
+      const s = normVN(raw).toUpperCase().replace(/\s+/g, '');
+      if (!s) return 'LT+BT';
+      if (s.includes('LT') && s.includes('BT')) return 'LT+BT';
+      if (s === 'LT' || s.includes('LYTHUYET')) return 'LT';
+      if (s === 'BT' || s.includes('BAITAP')) return 'BT';
+      if (s.includes('TN') || s.includes('TH')) return 'TN';
+      return String(raw).trim().toUpperCase().slice(0, 8);
+    }
+
+    function parseCredits(val) {
+      const m = String(val || '').trim().replace(',', '.').match(/^(\d+(?:\.\d+)?)/);
+      if (!m) return null;
+      const n = parseFloat(m[1]);
+      return (!isNaN(n) && n >= 0 && n <= 20) ? n : null;
+    }
+
+    function parseNonNegInt(val) {
+      if (val === null || val === undefined || String(val).trim() === '') return null;
+      const m = String(val).trim().match(/^(\d+)/);
+      if (!m) return null;
+      const n = parseInt(m[1], 10);
+      return (!isNaN(n) && n >= 0 && n <= 5000) ? n : null;
+    }
+
+    function parseEnrollment(enrolledVal, maxVal) {
+      const rawE = String(enrolledVal ?? '').trim();
+      const slash = rawE.match(/(\d+)\s*\/\s*(\d+)/);
+      if (slash) {
+        return { enrolled: parseInt(slash[1], 10), maxEnroll: parseInt(slash[2], 10) };
+      }
+      const rawM = String(maxVal ?? '').trim();
+      const slashM = rawM.match(/(\d+)\s*\/\s*(\d+)/);
+      if (slashM && !rawE) {
+        return { enrolled: parseInt(slashM[1], 10), maxEnroll: parseInt(slashM[2], 10) };
+      }
+      return { enrolled: parseNonNegInt(rawE), maxEnroll: parseNonNegInt(rawM) };
+    }
+
+    function formatEnrollmentText(enrolled, maxEnroll) {
+      if (enrolled !== null && enrolled !== undefined && maxEnroll !== null && maxEnroll !== undefined) {
+        return `${enrolled}/${maxEnroll}`;
+      }
+      if (enrolled !== null && enrolled !== undefined) return `${enrolled}/?`;
+      if (maxEnroll !== null && maxEnroll !== undefined) return `?/${maxEnroll}`;
+      return '';
+    }
+
+    function renderEnrollmentBadge(enrolled, maxEnroll, compact = false) {
+      const txt = formatEnrollmentText(enrolled, maxEnroll);
+      if (!txt) return '';
+      const hasBoth = enrolled !== null && enrolled !== undefined && maxEnroll !== null && maxEnroll !== undefined && maxEnroll > 0;
+      const isFull = hasBoth && enrolled >= maxEnroll;
+      const isNear = hasBoth && !isFull && (enrolled / maxEnroll) >= 0.85;
+      const cls = isFull
+        ? 'bg-red-100 text-red-700 border-red-200'
+        : isNear
+          ? 'bg-amber-100 text-amber-800 border-amber-200'
+          : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      if (compact) {
+        return `<span class="px-1 py-0.2 rounded border text-[9px] font-bold ${cls}" title="Số SV đã đăng ký / Tối đa">👥 ${escapeHtml(txt)}</span>`;
+      }
+      const suffix = isFull ? ' (Đầy)' : (hasBoth ? ` (còn ${maxEnroll - enrolled})` : '');
+      return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold ${cls}" title="Số SV đăng ký / Tối đa">👥 ${escapeHtml(txt)}${escapeHtml(suffix)}</span>`;
+    }
+
+    function summarizeOptionEnrollment(sessions) {
+      const seen = new Map();
+      sessions.forEach(s => {
+        if (!seen.has(s.classCode)) {
+          seen.set(s.classCode, { role: s.sessionRole || s.classType || '', enrolled: s.enrolled ?? null, maxEnroll: s.maxEnroll ?? null });
+        } else {
+          const cur = seen.get(s.classCode);
+          if (cur.enrolled === null && s.enrolled !== null && s.enrolled !== undefined) cur.enrolled = s.enrolled;
+          if (cur.maxEnroll === null && s.maxEnroll !== null && s.maxEnroll !== undefined) cur.maxEnroll = s.maxEnroll;
+        }
+      });
+      const items = Array.from(seen.values()).filter(x => x.enrolled !== null || x.maxEnroll !== null);
+      if (!items.length) return { enrolled: null, maxEnroll: null, enrollmentText: '', isFull: false, remainingSeats: null };
+      let isFull = false, minRem = null, primary = items[items.length - 1];
+      items.forEach(it => {
+        if (it.enrolled !== null && it.maxEnroll !== null && it.maxEnroll > 0) {
+          const rem = it.maxEnroll - it.enrolled;
+          if (rem <= 0) isFull = true;
+          if (minRem === null || rem < minRem) { minRem = rem; primary = it; }
+        }
+      });
+      const enrollmentText = items.length === 1
+        ? formatEnrollmentText(items[0].enrolled, items[0].maxEnroll)
+        : items.map(it => `${it.role ? it.role + ' ' : ''}${formatEnrollmentText(it.enrolled, it.maxEnroll)}`).join(' • ');
+      return { enrolled: primary.enrolled, maxEnroll: primary.maxEnroll, enrollmentText, isFull, remainingSeats: minRem };
+    }
+
+    function timeStrToMins(hhmm) { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + m; }
+    function formatMins(mins) { return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`; }
+    function getCanonicalTimeRange(sp, ep) {
+      const a = Math.max(1, Math.min(12, Number(sp) || 1));
+      const b = Math.max(a, Math.min(12, Number(ep) || a));
+      return `${PERIOD_TIMES[a - 1].start}–${PERIOD_TIMES[b - 1].end}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toast-container');
+      if (!c) return;
+      const cls = { success: 'bg-emerald-600 text-white', error: 'bg-red-600 text-white', warning: 'bg-amber-500 text-white', info: 'bg-slate-900 text-white' }[type] || 'bg-slate-900 text-white';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${cls}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 3600);
+    }
+
+    function goToStep(step) {
+      state.currentStep = step;
+      document.querySelectorAll('.step-section').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`step-${step}`).classList.remove('hidden');
+      for (let i = 1; i <= 3; i++) {
+        const btn = document.getElementById(`nav-step-${i}`);
+        const badge = btn.querySelector('.nav-badge');
+        const mob = document.getElementById(`mob-step-${i}`);
+        if (i === step) {
+          btn.className = 'nav-step-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-hust-50 text-hust-700';
+          badge.className = 'nav-badge w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold bg-hust-700 text-white';
+          mob.className = 'mob-step-btn flex-1 text-xs font-semibold py-1.5 rounded-lg text-center bg-hust-700 text-white';
+        } else {
+          btn.className = 'nav-step-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100';
+          badge.className = 'nav-badge w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold bg-slate-200 text-slate-600';
+          mob.className = 'mob-step-btn flex-1 text-xs font-semibold py-1.5 rounded-lg text-center text-slate-600';
+        }
+      }
+      if (step === 2) { renderNoteSuggestions(); updateNoteMatchSummary(); renderCampusMap(); renderBuildingsTable(); }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 3. FIREBASE AUTH & FIRESTORE CLOUD PERSISTENCE
+    // =========================================================================
+    async function initFirebase() {
+      if (!ACTIVE_FB_CFG) {
+        updateAuthUI();
+        return;
+      }
+      try {
+        fbApp = initializeApp(ACTIVE_FB_CFG);
+        fbAuth = getAuth(fbApp);
+        fbDb = getFirestore(fbApp);
+
+        // If environment provides a custom token, sign in automatically
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(fbAuth, __initial_auth_token);
+        }
+
+        onAuthStateChanged(fbAuth, async user => {
+          currentUser = user;
+          updateAuthUI();
+          if (user) {
+            await loadAllUserCloudData();
+          }
+        });
+      } catch (err) {
+        console.warn('Firebase init error:', err);
+        updateAuthUI();
+      }
+    }
+
+    function updateAuthUI() {
+      const area = document.getElementById('header-user-area');
+      const pill = document.getElementById('cloud-mode-pill');
+      const statusEl = document.getElementById('auth-cloud-status');
+
+      if (!fbAuth) {
+        pill.textContent = 'Chế độ Khách';
+        pill.className = 'px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800';
+        if (statusEl) statusEl.innerHTML = '⚠️ <strong>Chưa gắn cấu hình Firebase:</strong> Bạn vẫn dùng được đầy đủ tính năng ở chế độ Khách. Để chạy 24/24 có đăng nhập &amp; lưu Cloud, hãy dán <code>USER_FIREBASE_CONFIG</code> theo hướng dẫn.';
+      } else if (currentUser) {
+        const label = currentUser.displayName || currentUser.email || 'Tài khoản Cloud';
+        pill.textContent = 'Cloud ✓';
+        pill.className = 'px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-700';
+        area.innerHTML = `
+          <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 text-xs font-semibold text-slate-800 max-w-[160px]" title="${escapeHtml(currentUser.email || currentUser.uid)}">
+            <i data-lucide="user-circle" class="w-4 h-4 text-hust-700 shrink-0"></i>
+            <span class="truncate">${escapeHtml(label)}</span>
+          </div>
+          <button type="button" onclick="handleLogout()" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold">Đăng xuất</button>`;
+        if (window.lucide) lucide.createIcons();
+        return;
+      } else {
+        pill.textContent = 'Chưa đăng nhập';
+        pill.className = 'px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600';
+        if (statusEl) statusEl.innerHTML = '✅ <strong>Firebase Cloud sẵn sàng!</strong> Đăng nhập hoặc đăng ký để lưu bản đồ &amp; lịch học riêng 24/24.';
+      }
+
+      area.innerHTML = `<button type="button" onclick="openAuthModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs"><i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>Đăng nhập</span></button>`;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openAuthModal() {
+      updateAuthUI();
+      document.getElementById('auth-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
+    function continueAsGuest() { closeAuthModal(); showToast('Đang dùng Chế độ Khách (dữ liệu lưu trong phiên hiện tại).', 'info'); }
+
+    function switchAuthTab(mode) {
+      authTabMode = mode;
+      const isReg = mode === 'register';
+      document.getElementById('auth-name-wrap').classList.toggle('hidden', !isReg);
+      document.getElementById('auth-submit-btn').textContent = isReg ? 'Tạo tài khoản mới' : 'Đăng nhập';
+      document.getElementById('auth-tab-login').className = !isReg ? 'py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-xs' : 'py-2 rounded-lg text-xs font-bold text-slate-600';
+      document.getElementById('auth-tab-register').className = isReg ? 'py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-xs' : 'py-2 rounded-lg text-xs font-bold text-slate-600';
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      if (!fbAuth) return showToast('Chưa cấu hình Firebase! Hãy bấm "Dùng thử nhanh (Khách)".', 'warning');
+      const email = document.getElementById('auth-email').value.trim();
+      const pass = document.getElementById('auth-password').value;
+      const name = document.getElementById('auth-display-name').value.trim();
+      const btn = document.getElementById('auth-submit-btn');
+      btn.disabled = true;
+      try {
+        if (authTabMode === 'register') {
+          const cred = await createUserWithEmailAndPassword(fbAuth, email, pass);
+          if (name) await updateProfile(cred.user, { displayName: name });
+          showToast('Đăng ký tài khoản thành công!', 'success');
+        } else {
+          await signInWithEmailAndPassword(fbAuth, email, pass);
+          showToast('Đăng nhập thành công!', 'success');
+        }
+        closeAuthModal();
+      } catch (err) {
+        showToast('Lỗi đăng nhập: ' + (err.code || err.message), 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleLogout() {
+      if (fbAuth) await signOut(fbAuth);
+      currentUser = null;
+      state.savedTimetables = [];
+      updateSavedCountUI();
+      updateAuthUI();
+      showToast('Đã đăng xuất.', 'info');
+    }
+
+    async function loadAllUserCloudData() {
+      if (!fbDb || !currentUser) return;
+      try {
+        // 1. Load custom map
+        const mapSnap = await getDoc(userDocRef('maps', 'primary'));
+        if (mapSnap.exists()) {
+          const d = mapSnap.data();
+          if (d.buildings) state.buildings = d.buildings;
+          if (d.mapWidthMeters) state.mapWidthMeters = d.mapWidthMeters;
+          if (d.mapAspectRatio) state.mapAspectRatio = d.mapAspectRatio;
+          if (d.mapImageDataUrl) state.mapImageDataUrl = d.mapImageDataUrl;
+          document.getElementById('map-width-slider').value = state.mapWidthMeters;
+          document.getElementById('map-width-meters-label').textContent = state.mapWidthMeters + 'm';
+        }
+        // 2. Load settings & selected courses
+        const setSnap = await getDoc(userDocRef('settings', 'profile'));
+        if (setSnap.exists()) {
+          const s = setSnap.data();
+          if (Array.isArray(s.selectedCourses)) state.selectedCourses = s.selectedCourses;
+          if (s.registeredCredits !== undefined) { state.registeredCredits = s.registeredCredits; document.getElementById('input-registered-credits').value = s.registeredCredits; }
+          if (s.extraCredits !== undefined) { state.extraCredits = s.extraCredits; document.getElementById('input-extra-credits').value = s.extraCredits; }
+          if (s.maxCredits !== undefined) { state.maxCredits = s.maxCredits; document.getElementById('input-max-credits').value = s.maxCredits; }
+          if (s.noteInclude !== undefined) document.getElementById('note-include-input').value = s.noteInclude;
+          if (s.noteExclude !== undefined) document.getElementById('note-exclude-input').value = s.noteExclude;
+          if (s.excelUrl) { state.excelUrl = s.excelUrl; const uInp = document.getElementById('excel-url-input'); if (uInp) uInp.value = s.excelUrl; }
+          if (s.excelProxyUrl) { state.excelProxyUrl = s.excelProxyUrl; const pInp = document.getElementById('excel-proxy-input'); if (pInp) pInp.value = s.excelProxyUrl; }
+          renderSelectedCourses();
+        }
+        // 3. Load saved timetables
+        const tkbSnap = await getDocs(userColRef('timetables'));
+        state.savedTimetables = tkbSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+        updateSavedCountUI();
+        showToast('Đã đồng bộ bản đồ & lịch học từ tài khoản Cloud!', 'success');
+      } catch (err) {
+        console.warn('Cloud load error:', err);
+      }
+    }
+
+    async function saveMapToCloud() {
+      if (!fbDb || !currentUser) {
+        return showToast('Bản đồ đã cập nhật trong phiên hiện tại. Hãy đăng nhập Cloud để lưu 24/24!', 'info');
+      }
+      try {
+        await setDoc(userDocRef('maps', 'primary'), {
+          buildings: state.buildings,
+          mapWidthMeters: state.mapWidthMeters,
+          mapAspectRatio: state.mapAspectRatio,
+          mapImageDataUrl: state.mapImageDataUrl || '',
+          updatedAt: Date.now()
+        });
+        showToast('Đã lưu bản đồ & tọa độ lên tài khoản Cloud!', 'success');
+      } catch (err) {
+        showToast('Lỗi lưu bản đồ Cloud: ' + err.message, 'error');
+      }
+    }
+
+    async function saveSettingsToCloud() {
+      if (!fbDb || !currentUser) return showToast('Hãy đăng nhập tài khoản để đồng bộ cài đặt lên Cloud.', 'info');
+      try {
+        await setDoc(userDocRef('settings', 'profile'), {
+          selectedCourses: state.selectedCourses,
+          registeredCredits: state.registeredCredits,
+          extraCredits: state.extraCredits,
+          maxCredits: state.maxCredits,
+          noteInclude: document.getElementById('note-include-input').value,
+          noteExclude: document.getElementById('note-exclude-input').value,
+          excelUrl: document.getElementById('excel-url-input')?.value.trim() || state.excelUrl || '',
+          excelProxyUrl: document.getElementById('excel-proxy-input')?.value.trim() || state.excelProxyUrl || '',
+          updatedAt: Date.now()
+        });
+        showToast('Đã đồng bộ danh sách môn & cài đặt lên Cloud!', 'success');
+      } catch (err) {
+        showToast('Lỗi đồng bộ: ' + err.message, 'error');
+      }
+    }
+
+    function syncOptionsWithCurrentExcel(savedOptions) {
+      const hasExcel = Object.keys(state.coursesMap || {}).length > 0;
+      if (!hasExcel || !Array.isArray(savedOptions) || !savedOptions.length) {
+        return { options: savedOptions || [], hasExcel, hasChanges: false, changedDetails: [], missingClasses: [] };
+      }
+      const synced = [];
+      const changedDetails = [];
+      const missingClasses = [];
+
+      for (const opt of savedOptions) {
+        const code = normCode(opt.courseCode);
+        const cData = state.coursesMap[code];
+        const fresh = cData?.options?.find(o => o.optionId === opt.optionId)
+          || cData?.options?.find(o => o.classCode === opt.classCode && (o.linkedClass || '') === (opt.linkedClass || ''))
+          || cData?.options?.find(o => o.classCode === opt.classCode);
+
+        if (!fresh) {
+          synced.push(opt);
+          missingClasses.push(`${code} (${opt.displayClassCode || opt.classCode})`);
+          continue;
+        }
+
+        const diffs = [];
+        const oldEnr = opt.enrollmentText || '';
+        const newEnr = fresh.enrollmentText || '';
+        if (oldEnr !== newEnr && newEnr) {
+          diffs.push(`SLĐK ${oldEnr || '-'} → ${newEnr}`);
+        }
+        const sig = list => (list || []).map(s => `T${s.day}:${s.startPeriod}-${s.endPeriod}@${s.room}`).sort().join(',');
+        if (sig(opt.sessions) !== sig(fresh.sessions)) {
+          diffs.push('đổi lịch/phòng');
+        }
+        if ((opt.note || '') !== (fresh.note || '')) {
+          diffs.push('đổi ghi chú');
+        }
+        if (diffs.length) {
+          changedDetails.push(`${code} (${fresh.displayClassCode}): ${diffs.join(', ')}`);
+        }
+        synced.push(fresh);
+      }
+
+      return {
+        options: synced,
+        hasExcel: true,
+        hasChanges: changedDetails.length > 0 || missingClasses.length > 0,
+        changedDetails,
+        missingClasses,
+      };
+    }
+
+    function openSaveTkbModal() {
+      const sol = state.solutions[state.activeSolutionIdx];
+      if (!sol) return showToast('Chưa có phương án TKB để lưu.', 'warning');
+      const origin = state.activeSavedOrigin;
+      const hintEl = document.getElementById('save-tkb-copy-hint');
+      if (origin && origin.name) {
+        const baseName = origin.name.replace(/\s*\(Cập nhật.*?\)$/i, '');
+        document.getElementById('save-tkb-name-input').value = `${baseName} (Cập nhật ${new Date().toLocaleDateString('vi-VN')})`;
+        if (hintEl) {
+          hintEl.textContent = `Sẽ tạo bản lưu mới độc lập — bản gốc "${origin.name}" trong Lịch đã lưu được giữ nguyên.`;
+          hintEl.classList.remove('hidden');
+        }
+      } else {
+        document.getElementById('save-tkb-name-input').value = `TKB Kỳ mới - PA#${state.activeSolutionIdx + 1} (${sol.totalWalkMeters}m)`;
+        if (hintEl) hintEl.classList.add('hidden');
+      }
+      document.getElementById('save-tkb-modal').classList.remove('hidden');
+    }
+    function closeSaveTkbModal() { document.getElementById('save-tkb-modal').classList.add('hidden'); }
+
+    async function confirmSaveTimetable() {
+      const sol = state.solutions[state.activeSolutionIdx];
+      if (!sol) return;
+      const name = document.getElementById('save-tkb-name-input').value.trim() || `TKB #${state.savedTimetables.length + 1}`;
+      const creditSummary = getCreditSummary(sol.chosenOptions.map(o => o.courseCode));
+      const payload = {
+        name,
+        savedAt: Date.now(),
+        totalWalkMeters: sol.totalWalkMeters,
+        studyDays: sol.studyDays,
+        totalCredits: creditSummary.total,
+        conflictsCount: sol.conflicts.length,
+        excelSourceName: state.excelFileName || '',
+        basedOnName: state.activeSavedOrigin?.name || '',
+        chosenOptionsJson: JSON.stringify(sol.chosenOptions),
+      };
+      try {
+        let newId = 'local_' + Date.now();
+        if (fbDb && currentUser) {
+          const ref = await addDoc(userColRef('timetables'), payload);
+          newId = ref.id;
+          state.savedTimetables.unshift({ id: newId, ...payload });
+          showToast(`Đã lưu thành bản mới "${name}" lên Cloud!`, 'success');
+        } else {
+          state.savedTimetables.unshift({ id: newId, ...payload });
+          showToast(`Đã lưu thành bản mới "${name}" (Chế độ Khách).`, 'success');
+        }
+        state.activeSavedOrigin = { id: newId, name, syncedFromExcel: false, excelName: state.excelFileName || '', changedDetails: [], missingClasses: [] };
+        updateSavedCountUI();
+        renderActiveSolution();
+        closeSaveTkbModal();
+      } catch (err) {
+        showToast('Lỗi lưu TKB: ' + err.message, 'error');
+      }
+    }
+
+    function updateSavedCountUI() {
+      document.getElementById('saved-count-pill').textContent = state.savedTimetables.length;
+    }
+
+    function openSavedDrawer() {
+      document.getElementById('saved-drawer-sub').textContent = currentUser
+        ? `Tài khoản: ${currentUser.displayName || currentUser.email}`
+        : 'Chế độ Khách (Đăng nhập để đồng bộ nhiều thiết bị)';
+      renderSavedTimetablesList();
+      document.getElementById('saved-drawer-backdrop').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeSavedDrawer() { document.getElementById('saved-drawer-backdrop').classList.add('hidden'); }
+
+    function renderSavedTimetablesList() {
+      const box = document.getElementById('saved-timetables-list');
+      if (!state.savedTimetables.length) {
+        box.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-300 rounded-xl bg-white">Chưa có lịch học nào được lưu. Hãy xếp lịch ở Bước 3 rồi bấm "Lưu lịch này".</div>`;
+        return;
+      }
+      const hasExcel = Object.keys(state.coursesMap || {}).length > 0;
+      const introNotice = hasExcel
+        ? `<div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-900">🔄 Đang đối chiếu với <strong>${escapeHtml(state.excelFileName || 'Excel hiện tại')}</strong>. Khi mở lịch, thông tin lớp (SLĐK, phòng, giờ) sẽ tự cập nhật nhưng <strong>không ghi đè bản gốc</strong> — hãy lưu thành bản mới nếu muốn giữ thay đổi.</div>`
+        : '';
+
+      box.innerHTML = introNotice + state.savedTimetables.map((item, idx) => {
+        let chosen = [];
+        try { chosen = JSON.parse(item.chosenOptionsJson || '[]'); } catch {}
+        const sync = syncOptionsWithCurrentExcel(chosen);
+        const diffCount = sync.changedDetails.length + sync.missingClasses.length;
+        const previewHtml = sync.hasExcel && sync.hasChanges
+          ? `<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-1 text-[11px] text-amber-900">
+               <div class="font-bold">🔄 Có ${diffCount} cập nhật theo Excel mới (bản gốc giữ nguyên):</div>
+               <div class="space-y-0.5 text-[10.5px]">
+                 ${sync.changedDetails.slice(0, 3).map(d => `<div class="truncate">• ${escapeHtml(d)}</div>`).join('')}
+                 ${sync.missingClasses.slice(0, 2).map(m => `<div class="truncate text-red-700">• Không thấy trong Excel mới: ${escapeHtml(m)}</div>`).join('')}
+                 ${diffCount > 3 ? `<div class="text-amber-700 italic">...và ${diffCount - 3} thay đổi khác</div>` : ''}
+               </div>
+             </div>`
+          : (sync.hasExcel ? `<div class="text-[10.5px] font-semibold text-emerald-700">✓ Khớp thông tin với Excel hiện tại</div>` : '');
+
+        return `
+        <div class="p-4 rounded-xl bg-white border ${sync.hasChanges ? 'border-amber-300' : 'border-slate-200'} shadow-2xs space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-slate-900 truncate">${escapeHtml(item.name)}</div>
+              ${item.excelSourceName ? `<div class="text-[10px] text-slate-400 truncate">Nguồn khi lưu: ${escapeHtml(item.excelSourceName)}</div>` : ''}
+            </div>
+            <button type="button" onclick="deleteSavedTimetable('${escapeHtml(item.id)}', ${idx})" class="text-slate-400 hover:text-red-600 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+            <span class="px-2 py-0.5 rounded bg-hust-50 text-hust-700">${item.totalCredits || 0} TC</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">🚶 ${item.totalWalkMeters || 0}m</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">${item.studyDays || 0} ngày/tuần</span>
+            <span class="px-2 py-0.5 rounded ${item.conflictsCount ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}">${item.conflictsCount ? item.conflictsCount + ' trùng' : '0 trùng ✓'}</span>
+          </div>
+          ${previewHtml}
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span class="text-[10px] text-slate-400">${new Date(item.savedAt || Date.now()).toLocaleString('vi-VN')}</span>
+            <div class="flex items-center gap-1.5">
+              ${sync.hasChanges ? `<button type="button" onclick="loadSavedTimetable(${idx}, false)" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold">Bản gốc</button>` : ''}
+              <button type="button" onclick="loadSavedTimetable(${idx}, true)" class="px-3 py-1.5 rounded-lg bg-hust-700 hover:bg-hust-800 text-white text-xs font-bold">${sync.hasChanges ? 'Mở theo Excel mới' : 'Mở lên lưới TKB'}</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function loadSavedTimetable(idx, syncWithExcel = true) {
+      const item = state.savedTimetables[idx];
+      if (!item) return;
+      try {
+        const chosen = JSON.parse(item.chosenOptionsJson || '[]');
+        const sync = syncWithExcel ? syncOptionsWithCurrentExcel(chosen) : { options: chosen, hasExcel: false, hasChanges: false, changedDetails: [], missingClasses: [] };
+        const cfg = state.lastConfig || getCurrentConfig();
+        const sol = evaluateSolution(sync.options, cfg);
+        state.solutions = [sol];
+        state.activeSolutionIdx = 0;
+        state.swapHistory = [];
+        state.activeSavedOrigin = {
+          id: item.id,
+          name: item.name,
+          syncedFromExcel: syncWithExcel && sync.hasExcel && sync.hasChanges,
+          excelName: state.excelFileName || '',
+          changedDetails: sync.changedDetails,
+          missingClasses: sync.missingClasses,
+        };
+        document.getElementById('results-area').classList.remove('hidden');
+        document.getElementById('conflict-diagnosis-box').classList.add('hidden');
+        closeSavedDrawer();
+        goToStep(3);
+        renderSolutionSelector();
+        renderActiveSolution();
+        if (state.activeSavedOrigin.syncedFromExcel) {
+          showToast(`Đã cập nhật "${item.name}" theo Excel mới (bản gốc giữ nguyên — bấm "Lưu lịch này" để lưu thành bản mới).`, 'info');
+        } else {
+          showToast(`Đã mở lịch "${item.name}"!`, 'success');
+        }
+      } catch (e) {
+        showToast('Không thể đọc dữ liệu lịch đã lưu.', 'error');
+      }
+    }
+
+    async function deleteSavedTimetable(id, idx) {
+      try {
+        if (fbDb && currentUser && !String(id).startsWith('local_')) {
+          await deleteDoc(userDocRef('timetables', id));
+        }
+        state.savedTimetables.splice(idx, 1);
+        updateSavedCountUI();
+        renderSavedTimetablesList();
+        showToast('Đã xóa lịch đã lưu.', 'info');
+      } catch (err) {
+        showToast('Lỗi xóa lịch: ' + err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 4. EXCEL PARSER (FALLBACK CDN + NATIVE CSV + HUST 12-PERIOD + LT/BT BUNDLE)
+    // =========================================================================
+    function setExcelInlineStatus(msg, type = 'info') {
+      const el = document.getElementById('excel-inline-status');
+      el.classList.remove('hidden', 'bg-blue-50', 'text-blue-700', 'bg-emerald-50', 'text-emerald-700', 'bg-red-50', 'text-red-700', 'bg-amber-50', 'text-amber-900', 'border', 'border-amber-200');
+      const map = { info: ['bg-blue-50', 'text-blue-700'], success: ['bg-emerald-50', 'text-emerald-700'], error: ['bg-red-50', 'text-red-700'], warning: ['bg-amber-50', 'text-amber-900', 'border', 'border-amber-200'] };
+      el.classList.add(...(map[type] || map.info));
+      el.textContent = msg;
+    }
+
+    function setExcelInlineHtml(htmlContent, type = 'warning') {
+      const el = document.getElementById('excel-inline-status');
+      el.classList.remove('hidden', 'bg-blue-50', 'text-blue-700', 'bg-emerald-50', 'text-emerald-700', 'bg-red-50', 'text-red-700', 'bg-amber-50', 'text-amber-900', 'border', 'border-amber-200');
+      const map = { info: ['bg-blue-50', 'text-blue-700'], success: ['bg-emerald-50', 'text-emerald-700'], error: ['bg-red-50', 'text-red-700'], warning: ['bg-amber-50', 'text-amber-900', 'border', 'border-amber-200'] };
+      el.classList.add(...(map[type] || map.warning));
+      el.innerHTML = htmlContent;
+    }
+
+    function loadScript(url) {
+      return new Promise((res, rej) => { const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    }
+
+    async function ensureXLSX() {
+      if (window.XLSX) return window.XLSX;
+      const cdns = [
+        'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+        'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js',
+      ];
+      for (const u of cdns) { try { await loadScript(u); if (window.XLSX) return window.XLSX; } catch {} }
+      return null;
+    }
+
+    function parseCsvToAoa(text) {
+      const rows = []; let row = [], cell = '', inQ = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], nxt = text[i + 1];
+        if (inQ) { if (ch === '"' && nxt === '"') { cell += '"'; i++; } else if (ch === '"') inQ = false; else cell += ch; }
+        else { if (ch === '"') inQ = true; else if (ch === ',' || ch === ';') { row.push(cell); cell = ''; } else if (ch === '\r' && nxt === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; i++; } else if (ch === '\n' || ch === '\r') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += ch; }
+      }
+      if (cell.length || row.length) { row.push(cell); rows.push(row); }
+      return rows;
+    }
+
+    async function handleExcelFile(file) {
+      if (!file) return;
+      try {
+        setExcelInlineStatus(`Đang đọc "${file.name}"...`, 'info');
+        const XLSXLib = await ensureXLSX();
+        if (!XLSXLib && /\.csv$/i.test(file.name)) {
+          const aoa = parseCsvToAoa(await file.text());
+          state.workbook = { SheetNames: ['CSV'], Sheets: { CSV: { __aoa: aoa } } };
+          state.excelFileName = file.name;
+          document.getElementById('excel-sheet-select').innerHTML = `<option value="CSV">CSV</option>`;
+          state.activeSheetName = 'CSV';
+          loadWorksheetByName('CSV', null);
+          setExcelInlineStatus(`Đã đọc ${state.rawExcelRows.length} dòng (CSV).`, 'success');
+          return;
+        }
+        if (!XLSXLib) throw new Error('Không tải được thư viện SheetJS.');
+        const wb = XLSXLib.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
+        state.workbook = wb;
+        state.excelFileName = file.name;
+        document.getElementById('excel-sheet-select').innerHTML = wb.SheetNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+        state.activeSheetName = wb.SheetNames[0];
+        loadWorksheetByName(state.activeSheetName, null);
+        setExcelInlineStatus(`Thành công: "${file.name}" (${state.rawExcelRows.length} dòng).`, 'success');
+        showToast(`Đã tải "${file.name}"!`, 'success');
+      } catch (err) {
+        setExcelInlineStatus('Lỗi: ' + err.message, 'error');
+        showToast('Lỗi đọc Excel: ' + err.message, 'error');
+      }
+    }
+
+    function resolveExcelUrl(rawUrl) {
+      const url = String(rawUrl || '').trim();
+      if (!/^https:\/\//i.test(url)) {
+        throw new Error('Vui lòng dán đường dẫn hợp lệ bắt đầu bằng https://');
+      }
+      // Google Sheets link -> export xlsx (and csv fallback)
+      const gsMatch = url.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/i);
+      if (gsMatch) {
+        const id = gsMatch[1];
+        const gidMatch = url.match(/[?&#]gid=(\d+)/i);
+        const gid = gidMatch ? gidMatch[1] : null;
+        return {
+          primaryUrl: `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`,
+          fallbackCsvUrl: `https://docs.google.com/spreadsheets/d/${id}/export?format=csv${gid ? '&gid=' + gid : ''}`,
+          fileName: `GoogleSheet_${id.slice(0, 8)}.xlsx`,
+          isGoogleSheet: true,
+        };
+      }
+      // SharePoint / OneDrive for Business (VD: husteduvn-my.sharepoint.com/:x:/g/personal/...)
+      if (/sharepoint\.com|onedrive\.live\.com|1drv\.ms/i.test(url)) {
+        const noHash = url.split('#')[0];
+        let dlUrl = noHash;
+        if (!/[?&]download=1\b/i.test(dlUrl)) {
+          dlUrl += (dlUrl.includes('?') ? '&' : '?') + 'download=1';
+        }
+        return {
+          primaryUrl: dlUrl,
+          fallbackCsvUrl: null,
+          directDownloadUrl: dlUrl,
+          fileName: 'TKB_SharePoint_HUST.xlsx',
+          isGoogleSheet: false,
+          isSharePoint: true,
+        };
+      }
+      // Google Drive file link
+      const gdMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i) || url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+      if (gdMatch) {
+        return {
+          primaryUrl: `https://drive.google.com/uc?export=download&id=${gdMatch[1]}`,
+          fallbackCsvUrl: null,
+          directDownloadUrl: `https://drive.google.com/uc?export=download&id=${gdMatch[1]}`,
+          fileName: `GoogleDrive_${gdMatch[1].slice(0, 8)}.xlsx`,
+          isGoogleSheet: false,
+          isSharePoint: false,
+        };
+      }
+      // GitHub blob -> raw
+      const ghMatch = url.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
+      const finalUrl = ghMatch ? `https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${ghMatch[3]}` : url;
+      const cleanPath = finalUrl.split('?')[0].split('#')[0];
+      const baseName = decodeURIComponent(cleanPath.split('/').pop() || 'TKB_Online.xlsx');
+      return {
+        primaryUrl: finalUrl,
+        fallbackCsvUrl: null,
+        fileName: /\.(xlsx|xls|csv)$/i.test(baseName) ? baseName : 'TKB_Online.xlsx',
+        isGoogleSheet: false,
+      };
+    }
+
+    async function loadExcelFromUrl() {
+      const inp = document.getElementById('excel-url-input');
+      const btn = document.getElementById('btn-load-excel-url');
+      const rawUrl = (inp?.value || '').trim();
+      if (!rawUrl) return showToast('Vui lòng dán link Excel hoặc Google Sheets trước.', 'warning');
+
+      btn.disabled = true;
+      const origHtml = btn.innerHTML;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Đang tải...</span>`;
+      if (window.lucide) lucide.createIcons();
+
+      let resolvedInfo = null;
+      try {
+        const info = resolveExcelUrl(rawUrl);
+        resolvedInfo = info;
+        state.excelUrl = rawUrl;
+        setExcelInlineStatus(`Đang tải dữ liệu từ link (${info.fileName})...`, 'info');
+
+        const customProxy = (document.getElementById('excel-proxy-input')?.value || '').trim();
+        if (customProxy) state.excelProxyUrl = customProxy;
+        const canUseSameOriginProxy = typeof window !== 'undefined' && window.location && window.location.protocol === 'https:' && !/^(about:|blob:|null)$/i.test(window.location.origin);
+        const proxyEndpoint = /^https:\/\//i.test(customProxy)
+          ? customProxy.replace(/\/+$/, '')
+          : (canUseSameOriginProxy ? `${window.location.origin}/api/fetch-excel` : '');
+
+        async function fetchViaProxy(targetUrl) {
+          if (!proxyEndpoint) throw new Error('NO_PROXY');
+          const sep = proxyEndpoint.includes('?') ? '&' : '?';
+          const pRes = await fetch(`${proxyEndpoint}${sep}url=${encodeURIComponent(targetUrl)}`);
+          if (!pRes.ok) {
+            let errMsg = `HTTP ${pRes.status}`;
+            try { const j = await pRes.json(); if (j && j.error) errMsg = j.error; } catch {}
+            throw new Error(errMsg);
+          }
+          return pRes;
+        }
+
+        let res = null;
+        let usedCsvFallback = false;
+        if (info.isSharePoint && proxyEndpoint) {
+          setExcelInlineStatus('Đang tải file SharePoint qua API trung gian...', 'info');
+          res = await fetchViaProxy(info.primaryUrl);
+        } else {
+          try {
+            res = await fetch(info.primaryUrl);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          } catch (primaryErr) {
+            if (info.fallbackCsvUrl) {
+              try {
+                res = await fetch(info.fallbackCsvUrl);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                usedCsvFallback = true;
+              } catch (csvErr) {
+                if (proxyEndpoint) {
+                  setExcelInlineStatus('Đang thử tải qua API trung gian...', 'info');
+                  res = await fetchViaProxy(info.primaryUrl);
+                } else {
+                  throw csvErr;
+                }
+              }
+            } else if (proxyEndpoint) {
+              setExcelInlineStatus('Đang thử tải qua API trung gian...', 'info');
+              res = await fetchViaProxy(info.primaryUrl);
+            } else {
+              throw primaryErr;
+            }
+          }
+        }
+
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) {
+          throw new Error('Link trả về trang web thay vì file Excel (có thể file chưa bật chia sẻ công khai "Bất kỳ ai có đường liên kết").');
+        }
+
+        const isCsv = usedCsvFallback || ct.includes('text/csv') || ct.includes('text/plain') || /\.csv($|\?)/i.test(info.primaryUrl);
+        const XLSXLib = await ensureXLSX();
+
+        if (isCsv) {
+          const text = await res.text();
+          if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+            throw new Error('Link yêu cầu đăng nhập hoặc chưa chia sẻ công khai.');
+          }
+          const aoa = parseCsvToAoa(text);
+          state.workbook = { SheetNames: ['Sheet1'], Sheets: { Sheet1: { __aoa: aoa } } };
+          state.excelFileName = info.fileName.replace(/\.xlsx$/i, '.csv');
+          document.getElementById('excel-sheet-select').innerHTML = `<option value="Sheet1">Sheet1</option>`;
+          state.activeSheetName = 'Sheet1';
+          loadWorksheetByName('Sheet1', null);
+        } else {
+          if (!XLSXLib) throw new Error('Không tải được thư viện SheetJS.');
+          const buf = await res.arrayBuffer();
+          const wb = XLSXLib.read(new Uint8Array(buf), { type: 'array' });
+          state.workbook = wb;
+          state.excelFileName = info.fileName;
+          document.getElementById('excel-sheet-select').innerHTML = wb.SheetNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+          state.activeSheetName = wb.SheetNames[0];
+          loadWorksheetByName(state.activeSheetName, null);
+        }
+
+        setExcelInlineStatus(`Đã tải từ link: "${state.excelFileName}" (${state.rawExcelRows.length} dòng).`, 'success');
+        showToast(`Đã tải thành công ${state.rawExcelRows.length} dòng từ link!`, 'success');
+      } catch (err) {
+        if (resolvedInfo && resolvedInfo.isSharePoint && resolvedInfo.directDownloadUrl) {
+          setExcelInlineHtml(`
+            <div class="space-y-2">
+              <div class="font-bold text-amber-900">Link SharePoint/OneDrive HUST chặn đọc ngầm trực tiếp từ trình duyệt.</div>
+              <div class="text-[11px] text-amber-800">Đã tự chuyển sang link tải trực tiếp (<code>?download=1</code>). Bấm tải về rồi chọn file ngay bên cạnh:</div>
+              <div class="flex flex-wrap gap-2 pt-0.5">
+                <a href="${escapeHtml(resolvedInfo.directDownloadUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-hust-700 hover:bg-hust-800 text-white text-xs font-bold shadow-xs">⬇️ Tải nhanh .xlsx từ SharePoint</a>
+                <label for="excelFileInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">📂 Chọn file vừa tải</label>
+              </div>
+            </div>
+          `, 'warning');
+          showToast('SharePoint chặn đọc ngầm — hãy bấm nút "Tải nhanh .xlsx" vừa hiện ra!', 'warning');
+        } else {
+          const msg = err.message && err.message.includes('Failed to fetch')
+            ? 'Không thể tải trực tiếp từ link này (link riêng tư hoặc máy chủ chặn truy cập từ trình duyệt). Hãy mở chia sẻ công khai Google Sheets hoặc tải file về máy rồi chọn file.'
+            : err.message;
+          setExcelInlineStatus('Lỗi tải link: ' + msg, 'error');
+          showToast('Không tải được link Excel.', 'error');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    function detectHeaderRowIndex(aoa) {
+      const keys = ['ma hp', 'ma_hp', 'ma lop', 'ma_lop', 'thu', 'phong', 'thoi gian', 'ghi chu', 'kip', 'bd', 'kt', 'sl dk', 'sldk', 'max dk', 'sl max', 'da dk'];
+      let bestIdx = 0, bestScore = -1;
+      for (let r = 0; r < Math.min(15, aoa.length); r++) {
+        let score = 0;
+        for (const cell of (aoa[r] || [])) {
+          const n = normVN(cell);
+          if (n && keys.some(k => n === k || n.includes(k))) score += 2;
+        }
+        if (score > bestScore) { bestScore = score; bestIdx = r; }
+      }
+      return bestScore > 0 ? bestIdx : 0;
+    }
+
+    function loadWorksheetByName(sheetName, forcedIdx) {
+      const ws = state.workbook.Sheets[sheetName];
+      const aoa = ws.__aoa ? ws.__aoa : window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const hIdx = (forcedIdx !== null && forcedIdx >= 0) ? forcedIdx : detectHeaderRowIndex(aoa);
+      state.headerRowIndex = hIdx;
+      document.getElementById('excel-header-row-input').value = hIdx + 1;
+      document.getElementById('excel-header-hint').textContent = `Dòng ${hIdx + 1}`;
+      const headers = (aoa[hIdx] || []).map((c, i) => String(c || '').trim() || `Cột_${i + 1}`);
+      state.excelHeaders = headers;
+      const rows = [];
+      for (let r = hIdx + 1; r < aoa.length; r++) {
+        const arr = aoa[r];
+        if (!arr || arr.every(v => String(v || '').trim() === '')) continue;
+        const obj = {};
+        headers.forEach((h, i) => { obj[h] = arr[i] !== undefined ? arr[i] : ''; });
+        rows.push(obj);
+      }
+      state.rawExcelRows = rows;
+      const badge = document.getElementById('excel-status-badge');
+      badge.textContent = `${state.excelFileName} (${rows.length} dòng)`;
+      badge.classList.remove('hidden');
+      autoDetectColumnMapping(headers);
+      renderColumnMappingUI();
+      applyExcelMapping();
+    }
+
+    function onExcelSheetChange(n) { state.activeSheetName = n; loadWorksheetByName(n, null); }
+    function onHeaderRowChange(v) { loadWorksheetByName(state.activeSheetName, Math.max(0, (Number(v) || 1) - 1)); }
+
+    function autoDetectColumnMapping(headers) {
+      const normH = headers.map(h => ({ raw: h, norm: normVN(h) }));
+      state.columnMapping = {};
+      for (const f of MAPPING_FIELDS) {
+        let found = '';
+        for (const p of f.patterns) { const hit = normH.find(h => h.norm === p || h.norm.includes(p)); if (hit) { found = hit.raw; break; } }
+        state.columnMapping[f.key] = found;
+      }
+    }
+
+    function renderColumnMappingUI() {
+      document.getElementById('excel-mapping-panel').classList.remove('hidden');
+      document.getElementById('excel-mapping-grid').innerHTML = MAPPING_FIELDS.map(f => {
+        const cur = state.columnMapping[f.key] || '';
+        const opts = `<option value="">-- Không dùng --</option>` + state.excelHeaders.map(h => `<option value="${escapeHtml(h)}" ${h === cur ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('');
+        return `<div class="space-y-1"><label class="block text-[11px] font-semibold text-slate-600">${f.label}</label><select onchange="setColMap('${f.key}',this.value)" class="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">${opts}</select></div>`;
+      }).join('');
+    }
+    function setColMap(k, v) { state.columnMapping[k] = v; }
+
+    function parseDayNumber(val) { const s = normVN(val); const m = s.match(/([2-7])/); return m ? Number(m[1]) : null; }
+    function isAfternoonShiftText(v) { const s = normVN(v); return s.includes('chieu') || s.includes('pm') || s === 'c' || s === 'ch' || s === '2'; }
+
+    function parseClockRange(timeVal) {
+      const s = String(timeVal || '').trim();
+      const m4 = s.match(/\b(\d{3,4})\s*[-–~]\s*(\d{3,4})\b/);
+      if (m4) {
+        const n1 = Number(m4[1]), n2 = Number(m4[2]);
+        const sMin = Math.floor(n1 / 100) * 60 + (n1 % 100), eMin = Math.floor(n2 / 100) * 60 + (n2 % 100);
+        if (eMin > sMin && sMin >= 360) return { startMin: sMin, endMin: eMin, formatted: `${formatMins(sMin)}–${formatMins(eMin)}` };
+      }
+      const mC = s.match(/(\d{1,2})\s*[:hH]\s*(\d{2})\s*[-–~]\s*(\d{1,2})\s*[:hH]\s*(\d{2})/);
+      if (mC) {
+        const sMin = Number(mC[1]) * 60 + Number(mC[2]), eMin = Number(mC[3]) * 60 + Number(mC[4]);
+        if (eMin > sMin && sMin >= 360) return { startMin: sMin, endMin: eMin, formatted: `${formatMins(sMin)}–${formatMins(eMin)}` };
+      }
+      return null;
+    }
+
+    function mapClockToPeriods(sMin, eMin) {
+      let bestS = 1, dS = Infinity, bestE = 12, dE = Infinity;
+      for (const pt of PERIOD_TIMES) {
+        const a = Math.abs(sMin - timeStrToMins(pt.start)), b = Math.abs(eMin - timeStrToMins(pt.end));
+        if (a < dS) { dS = a; bestS = pt.p; }
+        if (b < dE) { dE = b; bestE = pt.p; }
+      }
+      return { startPeriod: bestS, endPeriod: Math.max(bestS, bestE) };
+    }
+
+    function parsePeriods(timeVal, startVal, endVal, shiftVal) {
+      const clock = parseClockRange(timeVal);
+      const isAft = (clock ? clock.startMin >= 720 : false) || isAfternoonShiftText(shiftVal);
+      const sN = Number(String(startVal || '').trim()), eN = Number(String(endVal || '').trim());
+      if (Number.isInteger(sN) && Number.isInteger(eN) && sN >= 1 && sN <= 12 && eN >= sN && eN <= 12) {
+        let sp = sN, ep = eN;
+        if (sp <= 6 && ep <= 6 && isAft) { sp += 6; ep += 6; }
+        return { startPeriod: sp, endPeriod: ep, kip: sp >= 7 ? 'Chiều' : 'Sáng', rawTime: clock ? clock.formatted : getCanonicalTimeRange(sp, ep) };
+      }
+      if (clock) {
+        const m = mapClockToPeriods(clock.startMin, clock.endMin);
+        return { startPeriod: m.startPeriod, endPeriod: m.endPeriod, kip: m.startPeriod >= 7 ? 'Chiều' : 'Sáng', rawTime: clock.formatted };
+      }
+      const nums = String(timeVal || '').match(/\d+/g);
+      if (nums && nums.length >= 1) {
+        let a = Number(nums[0]), b = Number(nums[nums.length - 1]);
+        if (a >= 1 && a <= 12 && b >= a && b <= 12) {
+          if (a <= 6 && b <= 6 && isAft) { a += 6; b += 6; }
+          return { startPeriod: a, endPeriod: b, kip: a >= 7 ? 'Chiều' : 'Sáng', rawTime: getCanonicalTimeRange(a, b) };
+        }
+      }
+      return null;
+    }
+
+    function applyExcelMapping() {
+      const m = state.columnMapping;
+      const sessions = [], courseGroups = {};
+      for (const row of state.rawExcelRows) {
+        if (m.status && /huy|dong|cancel/.test(normVN(row[m.status]))) continue;
+        const courseCode = normCode(row[m.courseCode]);
+        const classCode = String(row[m.classCode] || '').trim();
+        const day = parseDayNumber(row[m.day]);
+        const per = parsePeriods(m.time ? row[m.time] : '', m.startPeriod ? row[m.startPeriod] : '', m.endPeriod ? row[m.endPeriod] : '', m.shift ? row[m.shift] : '');
+        if (!courseCode || !classCode || !day || !per) continue;
+
+        const linkedClass = String(m.linkedClass ? (row[m.linkedClass] || '') : '').trim();
+        const classType = normClassType(m.classType ? row[m.classType] : '');
+        const parsedCred = m.credits ? parseCredits(row[m.credits]) : null;
+        const enr = parseEnrollment(m.enrolled ? row[m.enrolled] : '', m.maxEnroll ? row[m.maxEnroll] : '');
+        const sess = {
+          courseCode, courseName: String(row[m.courseName] || courseCode).trim(), credits: parsedCred,
+          classCode, linkedClass, classType, day, startPeriod: per.startPeriod, endPeriod: per.endPeriod,
+          kip: per.kip, rawTime: per.rawTime, room: String(row[m.room] || 'D3-101').trim().toUpperCase(),
+          enrolled: enr.enrolled, maxEnroll: enr.maxEnroll,
+          weeks: String(m.weeks ? (row[m.weeks] || '') : '').trim(), note: String(m.note ? (row[m.note] || '') : '').trim(),
+        };
+        sessions.push(sess);
+
+        if (!courseGroups[courseCode]) courseGroups[courseCode] = { courseCode, courseName: sess.courseName, credits: parsedCred, byClass: {} };
+        if (courseGroups[courseCode].credits === null && parsedCred !== null) courseGroups[courseCode].credits = parsedCred;
+        if (!courseGroups[courseCode].byClass[classCode]) {
+          courseGroups[courseCode].byClass[classCode] = { courseCode, courseName: sess.courseName, classCode, linkedClass, classType, note: sess.note, sessions: [] };
+        }
+        const cls = courseGroups[courseCode].byClass[classCode];
+        if (!cls.note && sess.note) cls.note = sess.note;
+        if (!cls.linkedClass && sess.linkedClass) cls.linkedClass = sess.linkedClass;
+        cls.sessions.push(sess);
+      }
+
+      // Atomic LT + BT Bundles
+      const coursesMap = {};
+      for (const [code, grp] of Object.entries(courseGroups)) {
+        const allCls = Object.values(grp.byClass);
+        const childSet = new Set(), parentSet = new Set();
+        allCls.forEach(c => {
+          if (c.linkedClass && c.linkedClass !== c.classCode && grp.byClass[c.linkedClass]) {
+            childSet.add(c.classCode); parentSet.add(c.linkedClass);
+          }
+        });
+        const bundles = [];
+        allCls.forEach(child => {
+          if (!childSet.has(child.classCode)) return;
+          const parent = grp.byClass[child.linkedClass];
+          const pSess = parent.sessions.map(s => ({ ...s, sessionRole: 'LT', linkedParentCode: '' }));
+          const cSess = child.sessions.map(s => ({ ...s, sessionRole: 'BT', linkedParentCode: parent.classCode }));
+          const combinedSess = [...pSess, ...cSess];
+          const enrInfo = summarizeOptionEnrollment(combinedSess);
+          bundles.push({
+            optionId: `${code}__${parent.classCode}__${child.classCode}`, courseCode: code, courseName: grp.courseName,
+            classCode: child.classCode, linkedClass: parent.classCode, bundleType: 'LT+BT (kèm)',
+            displayClassCode: `${parent.classCode} (LT) + ${child.classCode} (BT)`,
+            allClassCodes: [parent.classCode, child.classCode],
+            note: [...new Set([parent.note, child.note].filter(Boolean))].join(' | '),
+            ...enrInfo,
+            sessions: combinedSess,
+          });
+        });
+        allCls.forEach(cls => {
+          if (childSet.has(cls.classCode) || parentSet.has(cls.classCode)) return;
+          const mappedSess = cls.sessions.map(s => ({ ...s, sessionRole: cls.classType || 'LT+BT', linkedParentCode: '' }));
+          const enrInfo = summarizeOptionEnrollment(mappedSess);
+          bundles.push({
+            optionId: `${code}__${cls.classCode}`, courseCode: code, courseName: grp.courseName,
+            classCode: cls.classCode, linkedClass: '', bundleType: cls.classType || 'LT+BT',
+            displayClassCode: cls.classCode, allClassCodes: [cls.classCode], note: cls.note || '',
+            ...enrInfo,
+            sessions: mappedSess,
+          });
+        });
+        coursesMap[code] = { courseCode: code, courseName: grp.courseName, credits: grp.credits !== null ? grp.credits : 3, options: bundles };
+      }
+
+      state.parsedSessions = sessions;
+      state.coursesMap = coursesMap;
+      state.selectedCourses.forEach(sc => { if (coursesMap[normCode(sc.courseCode)]) sc.credits = coursesMap[normCode(sc.courseCode)].credits; });
+      document.getElementById('excel-courses-datalist').innerHTML = Object.values(coursesMap).map(c => `<option value="${escapeHtml(c.courseCode)}">${escapeHtml(c.courseName)}</option>`).join('');
+      dedupeSelectedCourses();
+      renderExcelPreviewTable();
+      renderSelectedCourses();
+
+      // Tự động cập nhật thông tin mới từ Excel cho lịch đang mở ở Bước 3 (không ghi đè bản gốc đã lưu)
+      if (state.solutions.length > 0 && state.solutions[state.activeSolutionIdx]) {
+        const curSol = state.solutions[state.activeSolutionIdx];
+        const sync = syncOptionsWithCurrentExcel(curSol.chosenOptions);
+        if (sync.hasExcel && sync.hasChanges) {
+          state.solutions[state.activeSolutionIdx] = evaluateSolution(sync.options, state.lastConfig || getCurrentConfig());
+          if (state.activeSavedOrigin) {
+            state.activeSavedOrigin = {
+              ...state.activeSavedOrigin,
+              syncedFromExcel: true,
+              excelName: state.excelFileName || '',
+              changedDetails: sync.changedDetails,
+              missingClasses: sync.missingClasses,
+            };
+          }
+          renderSolutionSelector();
+          renderActiveSolution();
+        }
+      }
+      if (!document.getElementById('saved-drawer-backdrop').classList.contains('hidden')) {
+        renderSavedTimetablesList();
+      }
+    }
+
+    function renderExcelPreviewTable() {
+      document.getElementById('excel-preview-panel').classList.remove('hidden');
+      const q = normVN(document.getElementById('excel-preview-search')?.value || '');
+      const mCnt = state.parsedSessions.filter(s => s.kip === 'Sáng').length;
+      const aCnt = state.parsedSessions.filter(s => s.kip === 'Chiều').length;
+      document.getElementById('excel-summary-stats').innerHTML = `${Object.keys(state.coursesMap).length} HP • ☀️ ${mCnt} Sáng • 🌤️ ${aCnt} Chiều`;
+      const list = q ? state.parsedSessions.filter(s => normVN(`${s.courseCode} ${s.classCode} ${s.kip} ${s.room} ${s.note}`).includes(q)) : state.parsedSessions;
+      document.getElementById('excel-preview-tbody').innerHTML = list.slice(0, 50).map(s => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-2.5 py-1.5 font-bold">${escapeHtml(s.courseCode)}</td>
+          <td class="px-2 py-1.5 font-bold text-hust-700">${s.credits ?? '-'}</td>
+          <td class="px-2.5 py-1.5 font-mono text-hust-700 font-semibold">${escapeHtml(s.classCode)}</td>
+          <td class="px-2.5 py-1.5">${escapeHtml(s.classType)}${s.linkedClass && s.linkedClass !== s.classCode ? ' +' + escapeHtml(s.linkedClass) : ''}</td>
+          <td class="px-2 py-1.5 font-semibold">T${s.day}</td>
+          <td class="px-2 py-1.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${s.kip === 'Chiều' ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'}">${s.kip}</span></td>
+          <td class="px-2 py-1.5 font-semibold">T${s.startPeriod}–${s.endPeriod}</td>
+          <td class="px-2.5 py-1.5 font-mono text-[11px]">${escapeHtml(s.rawTime)}</td>
+          <td class="px-2 py-1.5 font-semibold">${escapeHtml(s.room)}</td>
+          <td class="px-2 py-1.5 whitespace-nowrap">${renderEnrollmentBadge(s.enrolled, s.maxEnroll, true) || '<span class="text-slate-400">-</span>'}</td>
+          <td class="px-2.5 py-1.5 truncate max-w-[120px]" title="${escapeHtml(s.note)}">${escapeHtml(s.note || '-')}</td>
+        </tr>`).join('');
+    }
+
+    // =========================================================================
+    // 5. COURSES, CREDITS & OCR
+    // =========================================================================
+    function dedupeSelectedCourses() {
+      const map = new Map();
+      for (const it of state.selectedCourses) {
+        const code = normCode(it.courseCode);
+        if (!code) continue;
+        const cred = it.credits !== undefined ? Number(it.credits) : (state.coursesMap[code]?.credits ?? 3);
+        if (!map.has(code)) map.set(code, { courseCode: code, credits: isNaN(cred) ? 3 : cred, lockedClass: String(it.lockedClass || '') });
+        else if (!map.get(code).lockedClass && it.lockedClass) map.get(code).lockedClass = String(it.lockedClass);
+      }
+      state.selectedCourses = Array.from(map.values());
+    }
+
+    function getCourseCredits(code) {
+      const c = normCode(code);
+      const sc = state.selectedCourses.find(x => normCode(x.courseCode) === c);
+      if (sc && !isNaN(Number(sc.credits))) return Number(sc.credits);
+      return state.coursesMap[c]?.credits ?? 3;
+    }
+
+    function getCreditSummary(codes = null) {
+      const listCredits = codes ? codes.reduce((s, c) => s + getCourseCredits(c), 0) : state.selectedCourses.reduce((s, x) => s + (Number(x.credits) || 0), 0);
+      const extra = Number(state.extraCredits) || 0;
+      const total = Math.round((listCredits + extra) * 10) / 10;
+      return { listCredits, extra, total, target: Number(state.registeredCredits) || 0, max: Number(state.maxCredits) || 24 };
+    }
+
+    function buildCreditStatusHtml(s) {
+      const out = [];
+      if (s.target > 0) {
+        const diff = Math.round((s.total - s.target) * 10) / 10;
+        if (Math.abs(diff) < 0.01) out.push(`<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Khớp đủ ${s.total}/${s.target} TC ✓</span>`);
+        else if (diff < 0) out.push(`<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">Thiếu ${Math.abs(diff)} TC</span>`);
+        else out.push(`<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800">Dư ${diff} TC</span>`);
+      }
+      if (s.total > s.max) out.push(`<span class="px-2 py-0.5 rounded bg-red-600 text-white">⚠️ Vượt giới hạn (${s.total}/${s.max})!</span>`);
+      return out.join('');
+    }
+
+    function onCreditSettingChange() {
+      state.registeredCredits = Math.max(0, parseFloat(document.getElementById('input-registered-credits').value) || 0);
+      state.extraCredits = Math.max(0, parseFloat(document.getElementById('input-extra-credits').value) || 0);
+      state.maxCredits = Math.max(1, parseFloat(document.getElementById('input-max-credits').value) || 24);
+      updateCreditTrackerUI();
+    }
+
+    function updateCourseCredits(idx, val) {
+      if (state.selectedCourses[idx]) { state.selectedCourses[idx].credits = Math.max(0, parseFloat(val) || 0); updateCreditTrackerUI(); }
+    }
+
+    function updateCreditTrackerUI() {
+      const s = getCreditSummary();
+      document.getElementById('credit-total-badge').textContent = `${s.total} TC`;
+      const pct = Math.min(100, Math.round((s.total / Math.max(1, s.target || s.max)) * 100));
+      const bar = document.getElementById('credit-progress-bar');
+      bar.style.width = pct + '%';
+      bar.className = 'h-full rounded-full transition-all ' + (s.total > s.max ? 'bg-red-600' : (s.target > 0 && Math.abs(s.total - s.target) < 0.01 ? 'bg-emerald-500' : 'bg-amber-500'));
+      document.getElementById('credit-status-badges').innerHTML = buildCreditStatusHtml(s);
+    }
+
+    function getLockedOptionForCourse(courseCode) {
+      const code = normCode(courseCode);
+      const sc = state.selectedCourses.find(c => normCode(c.courseCode) === code);
+      if (!sc || !sc.lockedClass) return null;
+      return (state.coursesMap[code]?.options || []).find(o => o.optionId === sc.lockedClass || o.classCode === sc.lockedClass || o.allClassCodes.includes(sc.lockedClass)) || null;
+    }
+
+    function renderSelectedCourses() {
+      document.getElementById('selected-count-badge').textContent = state.selectedCourses.length;
+      updateCreditTrackerUI();
+      const box = document.getElementById('selected-courses-container');
+      if (!state.selectedCourses.length) {
+        box.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">Chưa có học phần nào. Hãy quét ảnh, dán văn bản hoặc bấm "Dữ liệu mẫu HUST".</div>`;
+        return;
+      }
+      box.innerHTML = state.selectedCourses.map((item, idx) => {
+        const cData = state.coursesMap[item.courseCode];
+        const lockedOpt = getLockedOptionForCourse(item.courseCode);
+        return `
+          <div class="p-3 rounded-xl border ${cData ? 'border-slate-200 bg-white' : 'border-amber-200 bg-amber-50/50'} space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-sm text-slate-900">${escapeHtml(item.courseCode)}</span>
+                  ${cData ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700">${cData.options.length} lớp</span>` : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">Chưa có trong Excel</span>`}
+                  ${lockedOpt ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-hust-100 text-hust-700">🔒 ${escapeHtml(lockedOpt.displayClassCode)}</span>` : ''}
+                </div>
+                <div class="text-xs text-slate-500 truncate">${escapeHtml(cData ? cData.courseName : item.courseCode)}</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <div class="flex items-center bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5">
+                  <input type="number" min="0" max="10" step="0.5" value="${item.credits}" oninput="updateCourseCredits(${idx}, this.value)" class="w-9 text-center text-xs font-bold text-hust-700 bg-transparent focus:outline-none" />
+                  <span class="text-[10px] font-bold text-slate-500">TC</span>
+                </div>
+                <button type="button" onclick="removeSelectedCourse(${idx})" class="p-1 text-slate-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              </div>
+            </div>
+            ${cData ? `<button type="button" onclick="openClassPickerModal('${escapeHtml(item.courseCode)}','step1')" class="w-full py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">🔒 ${lockedOpt ? 'Đổi mã lớp đã khóa' : 'Chọn mã lớp riêng (' + cData.options.length + ')'}</button>` : ''}
+          </div>`;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function removeSelectedCourse(idx) { state.selectedCourses.splice(idx, 1); renderSelectedCourses(); }
+    function clearSelectedCourses() { state.selectedCourses = []; renderSelectedCourses(); }
+    function addManualCourse() {
+      const inp = document.getElementById('manual-course-input');
+      const code = normCode(inp.value);
+      if (!code) return;
+      state.selectedCourses.push({ courseCode: code, lockedClass: '' });
+      dedupeSelectedCourses();
+      renderSelectedCourses();
+      inp.value = '';
+    }
+
+    function switchExtractTab(tab) {
+      const isOcr = tab === 'ocr';
+      document.getElementById('panel-ocr').classList.toggle('hidden', !isOcr);
+      document.getElementById('panel-paste').classList.toggle('hidden', isOcr);
+      document.getElementById('tab-btn-ocr').className = isOcr ? 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs flex items-center justify-center gap-1.5' : 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 flex items-center justify-center gap-1.5';
+      document.getElementById('tab-btn-paste').className = !isOcr ? 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs flex items-center justify-center gap-1.5' : 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 flex items-center justify-center gap-1.5';
+    }
+
+    function addOcrImageFiles(files) {
+      Array.from(files || []).filter(f => f.type.startsWith('image/')).forEach(f => {
+        const r = new FileReader();
+        r.onload = e => { state.ocrImages.push({ dataUrl: e.target.result }); renderOcrThumbs(); };
+        r.readAsDataURL(f);
+      });
+    }
+    function renderOcrThumbs() {
+      const area = document.getElementById('ocr-images-area');
+      area.classList.toggle('hidden', !state.ocrImages.length);
+      document.getElementById('ocr-thumbnails').innerHTML = state.ocrImages.map((img, i) => `
+        <div class="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-200">
+          <img src="${img.dataUrl}" class="w-full h-full object-cover" />
+          <button type="button" onclick="removeOcrImg(${i})" class="absolute top-0 right-0 w-4 h-4 bg-red-600 text-white text-[10px] font-bold">×</button>
+        </div>`).join('');
+    }
+    function removeOcrImg(i) { state.ocrImages.splice(i, 1); renderOcrThumbs(); }
+
+    async function runClientOCR() {
+      if (!window.Tesseract) return showToast('Thư viện OCR chưa sẵn sàng.', 'error');
+      const btn = document.getElementById('btn-run-ocr'), box = document.getElementById('ocr-progress-box');
+      btn.disabled = true; box.classList.remove('hidden');
+      let txt = '';
+      try {
+        for (let i = 0; i < state.ocrImages.length; i++) {
+          const res = await window.Tesseract.recognize(state.ocrImages[i].dataUrl, 'vie+eng', {
+            logger: m => { if (m.status === 'recognizing text') { const p = Math.round((m.progress || 0) * 100); document.getElementById('ocr-progress-pct').textContent = p + '%'; document.getElementById('ocr-progress-bar').style.width = p + '%'; } }
+          });
+          txt += '\n' + (res.data?.text || '');
+        }
+        const n = extractCoursesFromText(txt);
+        showToast(n ? `Trích xuất được ${n} học phần!` : 'Không tìm thấy Mã HP trong ảnh.', n ? 'success' : 'warning');
+      } finally { btn.disabled = false; box.classList.add('hidden'); }
+    }
+
+    function extractFromPastedText() {
+      const n = extractCoursesFromText(document.getElementById('paste-textarea').value);
+      showToast(n ? `Đã trích xuất ${n} học phần!` : 'Không tìm thấy Mã HP hợp lệ.', n ? 'success' : 'warning');
+    }
+
+    function extractCoursesFromText(text) {
+      const rx = /\b([A-Z]{2,4})([0-9OISl]{4}[A-Z]?)\b/g;
+      let m, cnt = 0;
+      for (const line of text.split(/\r?\n/)) {
+        const up = line.toUpperCase();
+        while ((m = rx.exec(up)) !== null) {
+          const code = normCode(m[1] + m[2].replace(/O/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5'));
+          if (/^(HTTP|HTML|XLSX|JPEG)$/.test(code)) continue;
+          const cls = (line.match(/\b\d{6}\b/) || [''])[0];
+          if (!state.selectedCourses.some(c => c.courseCode === code)) { state.selectedCourses.push({ courseCode: code, lockedClass: cls }); cnt++; }
+        }
+      }
+      dedupeSelectedCourses(); renderSelectedCourses(); return cnt;
+    }
+
+    // =========================================================================
+    // 6. CAMPUS MAP (HUST PRE-LOADED + COMPRESS FOR FIRESTORE) & GHI CHÚ
+    // =========================================================================
+    function parseKeywordList(str) { return String(str || '').split(/[,;|]+/).map(normVN).filter(Boolean); }
+    function appendKeyword(id, kw) {
+      const inp = document.getElementById(id);
+      const parts = inp.value ? inp.value.split(',').map(s => s.trim()).filter(Boolean) : [];
+      if (!parts.some(p => normVN(p) === normVN(kw))) parts.push(kw);
+      inp.value = parts.join(', ');
+      updateNoteMatchSummary();
+    }
+    function evaluateOptionNote(opt, inc, exc) {
+      const n = normVN(opt.note || '');
+      return { matchedInclude: inc.length > 0 && inc.some(k => n.includes(k)), matchedExclude: exc.length > 0 && exc.some(k => n.includes(k)) };
+    }
+    function renderNoteSuggestions() {
+      const freq = {};
+      state.parsedSessions.forEach(s => { if (s.note) s.note.split(/[\s,;()/-]+/).forEach(t => { if (t.length >= 2 && t.length <= 14) freq[t] = (freq[t] || 0) + 1; }); });
+      const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      document.getElementById('note-suggested-chips').innerHTML = top.map(([kw, c]) => `<button type="button" onclick="appendKeyword('note-include-input','${escapeHtml(kw)}')" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-hust-50 text-hust-700 border border-hust-200">+ ${escapeHtml(kw)} (${c})</button>`).join('');
+    }
+    function updateNoteMatchSummary() {
+      const inc = parseKeywordList(document.getElementById('note-include-input')?.value);
+      const el = document.getElementById('note-match-summary');
+      if (!inc.length) { el.textContent = 'Chưa nhập từ khóa'; return; }
+      let hit = 0, tot = 0;
+      state.selectedCourses.forEach(sc => { const c = state.coursesMap[sc.courseCode]; if (!c) return; tot++; if (c.options.some(o => evaluateOptionNote(o, inc, []).matchedInclude)) hit++; });
+      el.textContent = tot ? `Khớp Ghi chú: ${hit}/${tot} môn` : 'Chưa chọn môn';
+    }
+
+    function extractBuildingPrefix(room) {
+      const r = String(room || '').trim().toUpperCase();
+      if (!r) return 'D3';
+      if (r.startsWith('D3-5') || r.startsWith('D35')) return 'D3-5';
+      if (r.startsWith('B7BIS')) return 'B7BIS';
+      const m = r.match(/^([A-Z]{1,3}\d?)/);
+      return m ? m[1] : r.split(/[-\s]/)[0];
+    }
+
+    function getWalkingDistanceMeters(roomA, roomB) {
+      const a = extractBuildingPrefix(roomA), b = extractBuildingPrefix(roomB);
+      if (a === b) return 20;
+      const pA = state.buildings[a], pB = state.buildings[b];
+      if (!pA || !pB) return 180;
+      const dx = ((pA.x - pB.x) / 100) * state.mapWidthMeters;
+      const dy = ((pA.y - pB.y) / 100) * (state.mapWidthMeters * state.mapAspectRatio);
+      return Math.round(Math.hypot(dx, dy) * 1.18);
+    }
+
+    function drawDefaultHustSvg(svgEl) {
+      svgEl.innerHTML = `
+        <rect width="800" height="500" fill="#eef2f6"/>
+        <rect x="20" y="20" width="760" height="460" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+        <!-- Roads -->
+        <path d="M20 225 H620 M425 20 V360 M565 20 V300 M480 225 L680 440" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+        <!-- Zones -->
+        <rect x="60" y="65" width="340" height="150" rx="10" fill="#dcfce7" opacity="0.65"/>
+        <rect x="45" y="245" width="360" height="110" rx="10" fill="#dcfce7" opacity="0.65"/>
+        <rect x="445" y="95" width="240" height="130" rx="10" fill="#dcfce7" opacity="0.65"/>
+        <rect x="180" y="275" width="55" height="55" rx="6" fill="#38bdf8" opacity="0.7"/>
+        <text x="184" y="307" fill="#0369a1" font-size="11" font-weight="700">Hồ Tiền</text>
+        <text x="34" y="45" fill="#64748b" font-size="12" font-weight="800">ĐƯỜNG ĐẠI CỒ VIỆT — SƠ ĐỒ KHUÔN VIÊN ĐHBK HÀ NỘI (HUST)</text>
+        <text x="34" y="465" fill="#94a3b8" font-size="11" font-weight="600">Tải ảnh bản đồ HUST của bạn ở nút "Tải ảnh bản đồ" để phủ nền thực tế</text>`;
+    }
+
+    function handleMapImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) return showToast('Vui lòng chọn file ảnh.', 'warning');
+      const r = new FileReader();
+      r.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          // Compress to JPEG <= 600KB for Firestore document limit
+          let w = img.width, h = img.height;
+          if (w > 1100) { h = Math.round(h * 1100 / w); w = 1100; }
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          let q = 0.78, dataUrl = cv.toDataURL('image/jpeg', q);
+          while (dataUrl.length > 650000 && q > 0.35) { q -= 0.12; dataUrl = cv.toDataURL('image/jpeg', q); }
+          state.mapImageDataUrl = dataUrl;
+          state.mapAspectRatio = h / w;
+          renderCampusMap();
+          showToast('Đã nạp ảnh bản đồ! Bấm "💾 Lưu bản đồ vào tài khoản" để lưu Cloud.', 'success');
+        };
+        img.src = e.target.result;
+      };
+      r.readAsDataURL(file);
+    }
+
+    function clearUploadedMapImage() { state.mapImageDataUrl = ''; state.mapAspectRatio = 0.625; renderCampusMap(); }
+    function resetDefaultBuildings() { state.buildings = JSON.parse(JSON.stringify(HUST_DEFAULT_BUILDINGS)); state.mapWidthMeters = 850; document.getElementById('map-width-slider').value = 850; document.getElementById('map-width-meters-label').textContent = '850m'; renderCampusMap(); renderBuildingsTable(); }
+    function onMapWidthMetersChange(v) { state.mapWidthMeters = Number(v) || 850; document.getElementById('map-width-meters-label').textContent = state.mapWidthMeters + 'm'; }
+
+    function setMapMode(mode) {
+      state.mapMode = mode; state.calibratePoints = []; state.measurePins = [];
+      ['drag', 'pin', 'calibrate'].forEach(m => {
+        document.getElementById(`map-mode-${m}`).className = m === mode ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white' : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-200';
+      });
+      const sub = document.getElementById('map-mode-subbar');
+      if (mode === 'pin') {
+        sub.classList.remove('hidden');
+        sub.innerHTML = `<span class="font-semibold text-blue-900">Nhập mã tòa rồi click lên bản đồ:</span><input id="quick-pin-name" type="text" value="${escapeHtml(state.pendingPinName)}" oninput="setPendingPin(this.value)" placeholder="VD: D7..." class="px-2.5 py-1 rounded-lg border border-blue-300 bg-white text-xs font-bold uppercase w-32" />`;
+      } else if (mode === 'calibrate') {
+        sub.classList.remove('hidden');
+        sub.innerHTML = `<span class="font-semibold text-blue-900">Click chọn 2 điểm trên bản đồ mà bạn biết khoảng cách thực tế (mét).</span>`;
+      } else sub.classList.add('hidden');
+      renderCampusMap();
+    }
+    function setPendingPin(v) { state.pendingPinName = v.toUpperCase(); }
+
+    function renderCampusMap() {
+      const img = document.getElementById('campus-map-img'), defW = document.getElementById('campus-default-svg-wrap'), clr = document.getElementById('btn-clear-map-img');
+      if (state.mapImageDataUrl) { img.src = state.mapImageDataUrl; img.classList.remove('hidden'); defW.classList.add('hidden'); clr.classList.remove('hidden'); }
+      else { img.classList.add('hidden'); defW.classList.remove('hidden'); clr.classList.add('hidden'); drawDefaultHustSvg(document.getElementById('campus-svg-bg')); }
+
+      document.getElementById('campus-pins-layer').innerHTML = Object.entries(state.buildings).map(([code, b]) => `
+        <div data-bldg="${escapeHtml(code)}" style="left:${b.x}%; top:${b.y}%;" class="campus-pin absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-full bg-hust-700 text-white text-[9.5px] font-extrabold shadow border border-white cursor-grab select-none hover:scale-110">${escapeHtml(code)}</div>`).join('');
+
+      let svg = '';
+      if (state.measurePins.length === 2) {
+        const p1 = state.buildings[state.measurePins[0]], p2 = state.buildings[state.measurePins[1]];
+        if (p1 && p2) svg += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#2563eb" stroke-width="0.8" stroke-dasharray="1.5,1"/>`;
+      }
+      state.calibratePoints.forEach(pt => { svg += `<circle cx="${pt.x}" cy="${pt.y}" r="1.4" fill="#dc2626" stroke="#fff" stroke-width="0.4"/>`; });
+      if (state.calibratePoints.length === 2) { const [a, b] = state.calibratePoints; svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#dc2626" stroke-width="0.8"/>`; }
+      document.getElementById('campus-overlay-svg').innerHTML = svg;
+    }
+
+    function renderBuildingsTable() {
+      document.getElementById('buildings-table-body').innerHTML = Object.entries(state.buildings).map(([code, b]) => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-2.5 py-1.5 font-bold">${escapeHtml(code)}</td>
+          <td class="px-2 py-1.5">${Math.round(b.x)}%</td>
+          <td class="px-2 py-1.5">${Math.round(b.y)}%</td>
+          <td class="px-2 py-1.5 text-right"><button type="button" onclick="deleteBuilding('${escapeHtml(code)}')" class="text-red-500 font-bold">×</button></td>
+        </tr>`).join('');
+    }
+    function deleteBuilding(c) { delete state.buildings[c]; renderCampusMap(); renderBuildingsTable(); }
+    function addOrUpdateBuilding() {
+      const code = document.getElementById('add-bldg-code').value.trim().toUpperCase();
+      if (!code) return;
+      state.buildings[code] = { x: Math.max(0, Math.min(100, Number(document.getElementById('add-bldg-x').value) || 50)), y: Math.max(0, Math.min(100, Number(document.getElementById('add-bldg-y').value) || 50)) };
+      renderCampusMap(); renderBuildingsTable(); document.getElementById('add-bldg-code').value = '';
+    }
+
+    // =========================================================================
+    // 7. OPTIMIZER, CLASS PICKER & STEP 3 RENDER
+    // =========================================================================
+    const sessionsOverlap = (a, b) => a.day === b.day && Math.max(a.startPeriod, b.startPeriod) <= Math.min(a.endPeriod, b.endPeriod);
+    function optionsConflict(optA, optB) { for (const a of optA.sessions) for (const b of optB.sessions) if (sessionsOverlap(a, b)) return true; return false; }
+
+    function getCurrentConfig() {
+      return {
+        wDist: Number(document.getElementById('slider-distance').value),
+        wGaps: Number(document.getElementById('slider-gaps').value),
+        wDays: Number(document.getElementById('slider-days').value),
+        wNote: Number(document.getElementById('slider-note-weight').value),
+        avoidEarly: document.getElementById('chk-avoid-early').checked,
+        avoidLate: document.getElementById('chk-avoid-late').checked,
+        avoidFull: document.getElementById('chk-avoid-full')?.checked ?? true,
+        avoidDays: Array.from(document.querySelectorAll('input[name="avoid-day"]:checked')).map(e => Number(e.value)),
+        noteInclude: parseKeywordList(document.getElementById('note-include-input').value),
+        noteExclude: parseKeywordList(document.getElementById('note-exclude-input').value),
+        noteStrict: document.getElementById('note-mode-strict').checked,
+      };
+    }
+
+    function evaluateSolution(chosenOptions, cfg) {
+      const uniq = [], seen = new Set();
+      chosenOptions.forEach(o => { const c = normCode(o.courseCode); if (!seen.has(c)) { seen.add(c); uniq.push(o); } });
+      const allSessions = [], optionNoteStatus = {};
+      let noteMatchedCount = 0, noteExcludedCount = 0, fullCount = 0;
+      uniq.forEach(o => {
+        const ns = evaluateOptionNote(o, cfg.noteInclude, cfg.noteExclude);
+        optionNoteStatus[o.courseCode] = ns;
+        if (ns.matchedInclude) noteMatchedCount++;
+        if (ns.matchedExclude) noteExcludedCount++;
+        if (o.isFull) fullCount++;
+        o.sessions.forEach(s => allSessions.push(s));
+      });
+      const conflicts = [];
+      for (let i = 0; i < allSessions.length; i++) for (let j = i + 1; j < allSessions.length; j++) {
+        const a = allSessions[i], b = allSessions[j];
+        if (a.courseCode !== b.courseCode && sessionsOverlap(a, b)) conflicts.push({ id: `cf_${i}_${j}`, a, b, day: a.day, start: Math.max(a.startPeriod, b.startPeriod), end: Math.min(a.endPeriod, b.endPeriod) });
+      }
+      const byDay = {}; allSessions.forEach(s => (byDay[s.day] = byDay[s.day] || []).push(s));
+      let totalWalkMeters = 0, totalIdle = 0, farMoves = 0, earlyP = 0, lateP = 0, avoidP = 0;
+      const transitions = [];
+      Object.entries(byDay).forEach(([dStr, list]) => {
+        const day = Number(dStr);
+        if (cfg.avoidDays.includes(day)) avoidP++;
+        list.sort((a, b) => a.startPeriod - b.startPeriod);
+        list.forEach(s => { if (cfg.avoidEarly && s.startPeriod === 1) earlyP++; if (cfg.avoidLate && s.endPeriod >= 11) lateP++; });
+        for (let i = 0; i < list.length - 1; i++) {
+          const cur = list[i], nxt = list[i + 1];
+          if (sessionsOverlap(cur, nxt)) continue;
+          const crossesLunch = cur.endPeriod <= 6 && nxt.startPeriod >= 7;
+          const idle = Math.max(0, nxt.startPeriod - cur.endPeriod - 1);
+          totalIdle += idle;
+          const meters = getWalkingDistanceMeters(cur.room, nxt.room);
+          if (!crossesLunch) { totalWalkMeters += meters; if (idle <= 1 && meters > 350) farMoves++; }
+          transitions.push({ day, from: cur, to: nxt, meters, idle, crossesLunch, fromBldg: extractBuildingPrefix(cur.room), toBldg: extractBuildingPrefix(nxt.room) });
+        }
+      });
+      const studyDays = Object.keys(byDay).length;
+      const fullPenalty = cfg.avoidFull ? fullCount * 450 : 0;
+      const score = Math.round(conflicts.length * 50000 + fullPenalty + (totalWalkMeters / 100) * cfg.wDist * 12 + farMoves * cfg.wDist * 35 + totalIdle * cfg.wGaps * 18 + studyDays * cfg.wDays * 25 + earlyP * 35 + lateP * 35 + avoidP * 150 + noteExcludedCount * cfg.wNote * 3 - noteMatchedCount * cfg.wNote * 4);
+      return { chosenOptions: uniq, allSessions, conflicts, transitions, totalWalkMeters, studyDays, noteMatchedCount, fullCount, totalCourses: uniq.length, optionNoteStatus, score };
+    }
+
+    function runOptimizerAndShowStep3() {
+      dedupeSelectedCourses();
+      const valid = state.selectedCourses.filter(sc => state.coursesMap[normCode(sc.courseCode)]?.options.length);
+      if (!valid.length) return showToast('Vui lòng tải Excel và chọn ít nhất 1 học phần.', 'warning');
+      const cfg = getCurrentConfig(); state.lastConfig = cfg;
+      const cands = valid.map(sc => {
+        const code = normCode(sc.courseCode);
+        let opts = state.coursesMap[code].options;
+        if (sc.lockedClass) { const lk = opts.filter(o => o.optionId === sc.lockedClass || o.classCode === sc.lockedClass || o.allClassCodes.includes(sc.lockedClass)); if (lk.length) opts = lk; }
+        else if (cfg.noteStrict && cfg.noteInclude.length) { const mk = opts.filter(o => evaluateOptionNote(o, cfg.noteInclude, cfg.noteExclude).matchedInclude); if (mk.length) opts = mk; }
+        opts = [...opts].sort((a, b) => (evaluateOptionNote(b, cfg.noteInclude, cfg.noteExclude).matchedInclude ? 1 : 0) - (evaluateOptionNote(a, cfg.noteInclude, cfg.noteExclude).matchedInclude ? 1 : 0));
+        return { courseCode: code, options: opts.slice(0, 28) };
+      }).sort((a, b) => a.options.length - b.options.length);
+
+      const sols = []; let nodes = 0;
+      function bt(idx, chosen) {
+        if (nodes++ > 65000) return;
+        if (idx === cands.length) { sols.push(evaluateSolution([...chosen], cfg)); return; }
+        for (const opt of cands[idx].options) {
+          if (chosen.some(c => optionsConflict(c, opt))) continue;
+          chosen.push(opt); bt(idx + 1, chosen); chosen.pop();
+          if (sols.length >= 250) return;
+        }
+      }
+      bt(0, []);
+      sols.sort((a, b) => a.score - b.score);
+
+      const diag = document.getElementById('conflict-diagnosis-box');
+      if (sols.length) { diag.classList.add('hidden'); state.solutions = sols.slice(0, 10); }
+      else {
+        const greedy = [];
+        for (const cc of cands) {
+          let best = cc.options[0], bestCf = Infinity;
+          for (const opt of cc.options) { const cf = greedy.reduce((s, g) => s + (optionsConflict(g, opt) ? 1 : 0), 0); if (cf < bestCf) { bestCf = cf; best = opt; } }
+          greedy.push(best);
+        }
+        const be = evaluateSolution(greedy, cfg);
+        state.solutions = [be];
+        diag.classList.remove('hidden');
+        document.getElementById('conflict-diagnosis-list').innerHTML = be.conflicts.map(cf => `
+          <div class="flex items-center justify-between gap-2 py-1">
+            <span>⚠️ <strong>${escapeHtml(cf.a.courseCode)}</strong> trùng <strong>${escapeHtml(cf.b.courseCode)}</strong> (Thứ ${cf.day}, Tiết ${cf.start}–${cf.end})</span>
+            <button type="button" onclick="flashConflict('${cf.id}')" class="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-bold">Xem</button>
+          </div>`).join('');
+      }
+      state.activeSolutionIdx = 0; state.swapHistory = []; state.activeSavedOrigin = null;
+      document.getElementById('results-area').classList.remove('hidden');
+      goToStep(3); renderSolutionSelector(); renderActiveSolution();
+    }
+
+    function renderSolutionSelector() {
+      document.getElementById('solution-selector').innerHTML = state.solutions.map((sol, idx) => `
+        <button type="button" onclick="selectSolution(${idx})" class="shrink-0 w-44 text-left p-3 rounded-xl border-2 ${idx === state.activeSolutionIdx ? 'border-hust-700 bg-hust-50/70' : 'border-slate-200 bg-white'}">
+          <div class="flex items-center justify-between"><span class="text-xs font-extrabold">Phương án #${idx + 1}</span><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${sol.conflicts.length ? 'bg-red-600 text-white' : 'bg-emerald-100 text-emerald-700'}">${sol.conflicts.length ? sol.conflicts.length + ' trùng' : '0 trùng'}</span></div>
+          <div class="mt-1 text-[11px] text-slate-600">🚶 <strong>${sol.totalWalkMeters}m</strong> • ${sol.studyDays} ngày • Lớp: ${sol.noteMatchedCount}/${sol.totalCourses}</div>
+        </button>`).join('');
+    }
+    function selectSolution(idx) { state.activeSolutionIdx = idx; renderSolutionSelector(); renderActiveSolution(); }
+
+    function computeOverlapLayout(list) {
+      const map = new Map(), sorted = [...list].sort((a, b) => a.startPeriod - b.startPeriod), cols = [];
+      sorted.forEach(s => {
+        let p = cols.findIndex(c => !c.some(o => sessionsOverlap(o, s)));
+        if (p === -1) { cols.push([s]); p = cols.length - 1; } else cols[p].push(s);
+        map.set(s, { col: p, totalCols: 1 });
+      });
+      sorted.forEach(s => { map.get(s).totalCols = Math.max(...sorted.filter(o => sessionsOverlap(o, s)).map(o => map.get(o).col)) + 1; });
+      return map;
+    }
+
+    function renderActiveSolution() {
+      const sol = state.solutions[state.activeSolutionIdx]; if (!sol) return;
+      const cs = getCreditSummary(sol.chosenOptions.map(o => o.courseCode));
+      document.getElementById('active-plan-heading').textContent = `Phương án #${state.activeSolutionIdx + 1} — ${cs.total} TC • Đi bộ ${sol.totalWalkMeters}m • ${sol.studyDays} ngày`;
+      document.getElementById('btn-undo-swap').disabled = !state.swapHistory.length;
+
+      const syncBanner = document.getElementById('saved-sync-banner');
+      if (syncBanner) {
+        const orig = state.activeSavedOrigin;
+        if (orig && orig.syncedFromExcel) {
+          const totalDiffs = (orig.changedDetails?.length || 0) + (orig.missingClasses?.length || 0);
+          syncBanner.classList.remove('hidden');
+          syncBanner.innerHTML = `
+            <div class="space-y-0.5 flex-1 min-w-[220px]">
+              <div class="font-bold">🔄 Đang xem bản cập nhật từ "${escapeHtml(orig.excelName || 'Excel mới')}" dựa trên lịch gốc "${escapeHtml(orig.name)}" (${totalDiffs} thay đổi).</div>
+              <div class="text-[11px] text-blue-800">Bản gốc trong <strong>Lịch đã lưu</strong> không bị thay đổi. Để lưu lại thông tin mới này, hãy lưu thành một bản khác.</div>
+            </div>
+            <button type="button" onclick="openSaveTkbModal()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 shadow-xs">💾 Lưu thành bản mới</button>`;
+        } else {
+          syncBanner.classList.add('hidden');
+          syncBanner.innerHTML = '';
+        }
+      }
+
+      const bar = document.getElementById('live-conflict-bar');
+      bar.className = sol.conflicts.length ? 'rounded-2xl border border-red-300 bg-red-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-red-900 font-semibold' : 'rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-800 font-semibold';
+      bar.innerHTML = sol.conflicts.length
+        ? `<span>⚠️ ${sol.conflicts.length} cặp trùng lịch • ${cs.total} TC:</span><div class="flex flex-wrap gap-1.5">${sol.conflicts.map(cf => `<button type="button" onclick="flashConflict('${cf.id}')" class="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-bold">T${cf.day} T${cf.start}-${cf.end}: ${escapeHtml(cf.a.courseCode)}×${escapeHtml(cf.b.courseCode)}</button>`).join('')}</div>`
+        : `<span>✅ Hợp lệ 0 trùng • Tổng ${cs.total} TC • Đi bộ ${sol.totalWalkMeters}m • Khớp lớp ${sol.noteMatchedCount}/${sol.totalCourses}</span><div class="flex gap-1.5">${buildCreditStatusHtml(cs)}</div>`;
+
+      const colorMap = {}; sol.chosenOptions.forEach((o, i) => { colorMap[o.courseCode] = COURSE_PALETTE[i % COURSE_PALETTE.length]; });
+      let timeCol = `<div class="relative h-full bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">`;
+      PERIOD_TIMES.forEach((pt, idx) => {
+        timeCol += `<div class="absolute left-0 right-0 px-1 flex flex-col justify-center border-b border-slate-200/80 text-center ${pt.p >= 7 ? 'bg-orange-50/40' : 'bg-amber-50/30'}" style="top:${(idx / 12) * 100}%; height:${(1 / 12) * 100}%;"><span class="text-[11px] font-bold">Tiết ${pt.p} <span class="text-[9px] ${pt.p >= 7 ? 'text-orange-700' : 'text-amber-700'}">(${pt.sub})</span></span><span class="text-[9px] text-slate-500">${pt.start}-${pt.end}</span></div>`;
+      });
+      timeCol += `<div class="absolute left-0 right-0 -translate-y-1/2 z-20 bg-slate-800 text-white text-[8.5px] font-bold text-center py-0.5" style="top:50%;">Nghỉ trưa</div></div>`;
+
+      let daysHtml = '';
+      for (let d = 2; d <= 7; d++) {
+        const ds = sol.allSessions.filter(s => s.day === d), dt = sol.transitions.filter(t => t.day === d && !t.crossesLunch), lay = computeOverlapLayout(ds);
+        let col = `<div class="relative h-full bg-slate-50/50 rounded-xl border border-slate-200 overflow-hidden">`;
+        for (let p = 1; p < 12; p++) col += `<div class="absolute left-0 right-0 ${p === 6 ? 'border-t-2 border-slate-400' : 'border-t border-slate-200/70 border-dashed'}" style="top:${(p / 12) * 100}%"></div>`;
+        col += `<div class="absolute left-0 right-0 -translate-y-1/2 z-[5] bg-slate-200/90 text-slate-600 text-[8.5px] font-semibold text-center py-0.5 pointer-events-none" style="top:50%;">Nghỉ trưa 11:45 – 12:30</div>`;
+        ds.forEach(s => {
+          const top = ((s.startPeriod - 1) / 12) * 100, h = ((s.endPeriod - s.startPeriod + 1) / 12) * 100;
+          const pos = lay.get(s), w = 100 / pos.totalCols, l = pos.col * w;
+          const relCf = sol.conflicts.filter(c => c.a === s || c.b === s), isCf = relCf.length > 0;
+          const c = colorMap[s.courseCode] || COURSE_PALETTE[0];
+          const cls = isCf ? 'bg-red-50 border-2 border-red-500 text-red-900 z-20' : `${c.bg} border-l-4 ${c.border} ${c.text} z-10`;
+          col += `
+            <div data-conflict-ids="${relCf.map(x => x.id).join(' ')}" class="absolute rounded-lg p-1.5 shadow-xs overflow-hidden ${cls}" style="top:calc(${top}% + 2px); height:calc(${h}% - 4px); left:calc(${l}% + 2px); width:calc(${w}% - 4px);">
+              <div class="flex items-center justify-between gap-1"><span class="font-extrabold text-[10.5px] truncate">${isCf ? '⚠️ ' : ''}${escapeHtml(s.courseCode)}</span><span class="px-1 rounded text-[9.5px] font-bold shrink-0 ${isCf ? 'bg-red-600 text-white' : c.badge}">${escapeHtml(s.room)}</span></div>
+              <div class="text-[9.5px] truncate opacity-90">${escapeHtml(s.courseName)}</div>
+              <div class="text-[9px] font-bold opacity-80">T${s.startPeriod}–${s.endPeriod} • ${escapeHtml(s.rawTime)}</div>
+              <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[9px]"><span class="px-1 rounded bg-white/80 font-bold border border-slate-300">${escapeHtml(s.sessionRole || 'LT+BT')}</span><span class="font-mono">${escapeHtml(s.classCode)}</span>${renderEnrollmentBadge(s.enrolled, s.maxEnroll, true)}</div>
+              <button type="button" onclick="openClassPickerModal('${escapeHtml(s.courseCode)}','step3')" class="mt-0.5 px-1.5 py-0.5 rounded bg-white/90 hover:bg-white text-[9px] font-bold text-slate-800 border border-slate-300 no-print">⇄ Đổi lớp</button>
+            </div>`;
+        });
+        dt.forEach(t => {
+          const mid = ((t.from.endPeriod + (t.to.startPeriod - 1 - t.from.endPeriod) / 2) / 12) * 100;
+          const bg = t.meters <= 150 ? 'bg-emerald-600' : t.meters <= 350 ? 'bg-amber-500' : 'bg-red-600';
+          col += `<div class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 px-1.5 py-0.5 rounded-full ${bg} text-white text-[9px] font-bold shadow whitespace-nowrap pointer-events-none" style="top:${mid}%">🚶 ${t.fromBldg}→${t.toBldg}: ${t.meters}m</div>`;
+        });
+        daysHtml += col + `</div>`;
+      }
+      document.getElementById('timetable-grid-body').innerHTML = timeCol + daysHtml;
+
+      document.getElementById('smart-courses-sidebar').innerHTML = sol.chosenOptions.map(opt => {
+        const cnt = state.coursesMap[opt.courseCode]?.options.length || 1;
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1">
+            <div class="flex items-center justify-between"><span class="font-bold text-xs">${escapeHtml(opt.courseCode)}</span><span class="px-1.5 py-0.5 rounded bg-hust-100 text-hust-700 text-[10px] font-bold">${getCourseCredits(opt.courseCode)} TC</span></div>
+            <div class="text-[11px] text-slate-600 truncate">${escapeHtml(opt.courseName)}</div>
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <span class="font-mono text-[11px] font-bold text-hust-700">${escapeHtml(opt.displayClassCode)}</span>
+              ${opt.enrollmentText ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${opt.isFull ? 'bg-red-100 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}">👥 ${escapeHtml(opt.enrollmentText)}</span>` : ''}
+            </div>
+            <button type="button" onclick="openClassPickerModal('${escapeHtml(opt.courseCode)}','step3')" class="w-full py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-[11px] font-semibold">⇄ Đổi lớp (${cnt})</button>
+          </div>`;
+      }).join('');
+
+      document.getElementById('selected-plan-tbody').innerHTML = sol.chosenOptions.map(opt => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-2 font-bold">${escapeHtml(opt.courseCode)}</td>
+          <td class="px-4 py-2">${escapeHtml(opt.courseName)}</td>
+          <td class="px-4 py-2 font-bold text-hust-700">${getCourseCredits(opt.courseCode)} TC</td>
+          <td class="px-4 py-2 font-mono font-bold text-hust-700">${escapeHtml(opt.displayClassCode)}</td>
+          <td class="px-4 py-2 font-mono text-slate-500">${escapeHtml(opt.linkedClass || '-')}</td>
+          <td class="px-4 py-2 whitespace-nowrap">${opt.enrollmentText ? `<span class="px-2 py-0.5 rounded border text-xs font-bold ${opt.isFull ? 'bg-red-100 text-red-700 border-red-200' : (opt.remainingSeats !== null && opt.maxEnroll > 0 && opt.remainingSeats / opt.maxEnroll <= 0.15 ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200')}">👥 ${escapeHtml(opt.enrollmentText)}</span>` : '<span class="text-slate-400">-</span>'}</td>
+          <td class="px-4 py-2">${opt.sessions.map(s => `<span class="inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-xs">T${s.day} T${s.startPeriod}-${s.endPeriod} (${escapeHtml(s.room)})</span>`).join('')}</td>
+          <td class="px-4 py-2 text-xs text-slate-600">${escapeHtml(opt.note || '-')}</td>
+        </tr>`).join('');
+      document.getElementById('selected-plan-tfoot').innerHTML = `<tr><td colspan="2" class="px-4 py-2 text-right">Tổng tín chỉ:</td><td class="px-4 py-2 text-hust-700">${cs.total} TC</td><td colspan="5" class="px-4 py-2 text-xs">${buildCreditStatusHtml(cs)}</td></tr>`;
+
+      renderRouteMap(sol);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function flashConflict(id) {
+      const els = document.querySelectorAll(`[data-conflict-ids*="${id}"]`);
+      if (els.length) { els[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); els.forEach(e => { e.classList.remove('conflict-flash'); void e.offsetWidth; e.classList.add('conflict-flash'); }); }
+    }
+
+    function renderRouteMap(sol) {
+      document.getElementById('route-day-tabs').innerHTML = [2, 3, 4, 5, 6, 7].map(d => `<button type="button" onclick="setRouteDay(${d})" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${d === state.activeRouteDay ? 'bg-hust-700 text-white' : 'bg-white border border-slate-200'}">T${d} (${sol.allSessions.filter(s => s.day === d).length})</button>`).join('');
+      const rImg = document.getElementById('route-map-img'), rDef = document.getElementById('route-default-svg-wrap');
+      if (state.mapImageDataUrl) { rImg.src = state.mapImageDataUrl; rImg.classList.remove('hidden'); rDef.classList.add('hidden'); }
+      else { rImg.classList.add('hidden'); rDef.classList.remove('hidden'); drawDefaultHustSvg(document.getElementById('route-svg-bg')); }
+
+      const ds = sol.allSessions.filter(s => s.day === state.activeRouteDay).sort((a, b) => a.startPeriod - b.startPeriod);
+      const totM = sol.transitions.filter(t => t.day === state.activeRouteDay && !t.crossesLunch).reduce((s, t) => s + t.meters, 0);
+      document.getElementById('route-day-summary').innerHTML = `<strong>Thứ ${state.activeRouteDay}:</strong> ${ds.length} buổi • Đi bộ trong buổi: <strong class="text-hust-700">${totM}m</strong>`;
+      document.getElementById('route-steps-list').innerHTML = ds.length ? ds.map((s, i) => `<div class="p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-hust-700 text-white text-[10px] font-bold flex items-center justify-center">${i + 1}</span><div><div class="font-bold">${escapeHtml(s.courseCode)} — ${escapeHtml(s.room)}</div><div class="text-[11px] text-slate-500">T${s.startPeriod}–${s.endPeriod} (${escapeHtml(s.rawTime)})</div></div></div>`).join('') : `<div class="text-xs text-slate-400 italic">Nghỉ cả ngày!</div>`;
+
+      const pts = ds.map(s => ({ b: extractBuildingPrefix(s.room), pt: state.buildings[extractBuildingPrefix(s.room)] })).filter(x => x.pt);
+      let lines = '', mks = '';
+      for (let i = 0; i < pts.length - 1; i++) lines += `<line x1="${pts[i].pt.x}" y1="${pts[i].pt.y}" x2="${pts[i + 1].pt.x}" y2="${pts[i + 1].pt.y}" stroke="#b91c1c" stroke-width="0.9" stroke-dasharray="2,1"/>`;
+      pts.forEach((x, i) => { mks += `<div style="left:${x.pt.x}%; top:${x.pt.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-full bg-hust-700 text-white text-[10px] font-extrabold border border-white shadow">${i + 1}. ${escapeHtml(x.b)}</div>`; });
+      document.getElementById('route-overlay-svg').innerHTML = lines;
+      document.getElementById('route-markers-layer').innerHTML = mks;
+    }
+    function setRouteDay(d) { state.activeRouteDay = d; renderRouteMap(state.solutions[state.activeSolutionIdx]); }
+
+    // Smart Class Switcher Modal
+    function openClassPickerModal(courseCode, context = 'step3') {
+      const code = normCode(courseCode), cData = state.coursesMap[code];
+      if (!cData) return showToast('Không tìm thấy danh sách lớp mở.', 'warning');
+      state.picker = { courseCode: code, context, dayFilter: 0 };
+      document.getElementById('picker-course-code').textContent = code;
+      document.getElementById('picker-course-name').textContent = cData.courseName;
+      document.getElementById('picker-total-badge').textContent = `${cData.options.length} lớp`;
+      document.getElementById('picker-search-input').value = '';
+      const is3 = context === 'step3' && state.solutions.length > 0;
+      document.getElementById('picker-wrap-noconflict').classList.toggle('hidden', !is3);
+      document.getElementById('picker-chk-noconflict').checked = is3;
+      setPickerDayFilter(0, false);
+      document.getElementById('class-picker-modal').classList.remove('hidden');
+      renderClassPickerList();
+    }
+    function closeClassPickerModal() { document.getElementById('class-picker-modal').classList.add('hidden'); }
+    function setPickerDayFilter(day, rr = true) {
+      state.picker.dayFilter = day;
+      document.querySelectorAll('.picker-day-btn').forEach(b => { b.className = Number(b.dataset.pday) === day ? 'picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white' : 'picker-day-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700'; });
+      if (rr) renderClassPickerList();
+    }
+    function unlockPickerCourse() {
+      const sc = state.selectedCourses.find(c => normCode(c.courseCode) === state.picker.courseCode);
+      if (sc) { sc.lockedClass = ''; renderSelectedCourses(); renderClassPickerList(); showToast('Đã bỏ khóa mã lớp.', 'info'); }
+    }
+
+    function renderClassPickerList() {
+      const code = state.picker.courseCode, cData = state.coursesMap[code]; if (!cData) return;
+      const is3 = state.picker.context === 'step3' && state.solutions.length > 0;
+      const sol = is3 ? state.solutions[state.activeSolutionIdx] : null;
+      const curOpt = sol ? sol.chosenOptions.find(o => normCode(o.courseCode) === code) : null;
+      const lockedOpt = getLockedOptionForCourse(code);
+      document.getElementById('picker-unlock-btn').classList.toggle('hidden', !lockedOpt);
+      const cfg = state.lastConfig || getCurrentConfig();
+      const q = normVN(document.getElementById('picker-search-input').value);
+      const onlyNoCf = is3 && document.getElementById('picker-chk-noconflict').checked;
+      const onlyHasSeats = document.getElementById('picker-chk-hasseats')?.checked || false;
+      const onlyNote = document.getElementById('picker-chk-note').checked;
+      const onlyM = document.getElementById('picker-chk-morning').checked, onlyA = document.getElementById('picker-chk-afternoon').checked;
+      const dayF = state.picker.dayFilter, sortM = document.getElementById('picker-sort-select').value;
+      const others = sol ? sol.chosenOptions.filter(o => normCode(o.courseCode) !== code) : [];
+
+      let items = cData.options.map(opt => {
+        const noteEval = evaluateOptionNote(opt, cfg.noteInclude, cfg.noteExclude);
+        let cfs = [], deltaWalk = 0, newWalk = 0, score = 0;
+        if (is3 && sol) {
+          others.forEach(o => { for (const a of opt.sessions) for (const b of o.sessions) if (sessionsOverlap(a, b)) cfs.push(`${o.courseCode} (T${a.day})`); });
+          const ts = evaluateSolution([...others, opt], cfg);
+          newWalk = ts.totalWalkMeters; deltaWalk = newWalk - sol.totalWalkMeters; score = ts.score;
+        }
+        return { opt, noteEval, cfs, hasCf: cfs.length > 0, deltaWalk, newWalk, score, isCur: curOpt?.optionId === opt.optionId, isLk: lockedOpt?.optionId === opt.optionId };
+      }).filter(it => {
+        if (onlyNoCf && it.hasCf) return false;
+        if (onlyHasSeats && it.opt.isFull) return false;
+        if (onlyNote && !it.noteEval.matchedInclude) return false;
+        if (onlyM && !it.opt.sessions.some(s => s.kip === 'Sáng')) return false;
+        if (onlyA && !it.opt.sessions.some(s => s.kip === 'Chiều')) return false;
+        if (dayF > 0 && !it.opt.sessions.some(s => s.day === dayF)) return false;
+        if (q && !normVN(it.opt.displayClassCode + ' ' + it.opt.note + ' ' + it.opt.sessions.map(s => `t${s.day} ${s.room}`).join(' ')).includes(q)) return false;
+        return true;
+      });
+
+      items.sort((a, b) => {
+        if (sortM === 'walk') return (a.hasCf - b.hasCf) || (a.newWalk - b.newWalk);
+        if (sortM === 'seats') return (a.hasCf - b.hasCf) || ((a.opt.isFull ? 1 : 0) - (b.opt.isFull ? 1 : 0)) || ((b.opt.remainingSeats ?? -1) - (a.opt.remainingSeats ?? -1));
+        if (sortM === 'time') return (a.opt.sessions[0]?.day || 9) - (b.opt.sessions[0]?.day || 9) || (a.opt.sessions[0]?.startPeriod || 99) - (b.opt.sessions[0]?.startPeriod || 99);
+        if (sortM === 'code') return a.opt.displayClassCode.localeCompare(b.opt.displayClassCode);
+        return (a.hasCf - b.hasCf) || (a.score - b.score);
+      });
+      document.getElementById('picker-footer-count').textContent = `Hiển thị ${items.length} / ${cData.options.length} lớp`;
+      document.getElementById('picker-options-list').innerHTML = items.length ? items.map(it => `
+        <div class="p-3.5 rounded-xl bg-white border-2 ${it.isCur ? 'border-hust-600' : (it.hasCf ? 'border-red-200' : 'border-slate-200')} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1.5 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-mono text-sm font-extrabold text-hust-700">${escapeHtml(it.opt.displayClassCode)}</span>
+              ${it.noteEval.matchedInclude ? `<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">Đúng lớp ✓</span>` : ''}
+              ${it.opt.enrollmentText ? (it.opt.sessions.length > 1 && it.opt.enrollmentText.includes('•') ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold ${it.opt.isFull ? 'bg-red-100 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}">👥 ${escapeHtml(it.opt.enrollmentText)}${it.opt.isFull ? ' (Đầy)' : ''}</span>` : renderEnrollmentBadge(it.opt.enrolled, it.opt.maxEnroll, false)) : ''}
+              ${is3 ? (it.hasCf ? `<span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">⚠️ Trùng ${escapeHtml(it.cfs[0])}</span>` : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">0 trùng ✓</span>`) : ''}
+              ${is3 ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${it.deltaWalk <= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">🚶 ${it.deltaWalk > 0 ? '+' : ''}${it.deltaWalk}m</span>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5">${it.opt.sessions.map(s => `<span class="px-2 py-0.5 rounded bg-slate-100 text-xs font-semibold">T${s.day} (${s.kip}) T${s.startPeriod}–${s.endPeriod} • ${escapeHtml(s.room)}</span>`).join('')}</div>
+            ${it.opt.note ? `<div class="text-xs text-slate-500">📝 ${escapeHtml(it.opt.note)}</div>` : ''}
+          </div>
+          <div class="flex sm:flex-col gap-1.5 shrink-0">
+            <button type="button" onclick="pickClassOption('${escapeHtml(code)}','${escapeHtml(it.opt.optionId)}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${it.isCur ? 'bg-slate-200 text-slate-600' : 'bg-hust-700 hover:bg-hust-800 text-white'}">${is3 ? (it.isCur ? 'Đang chọn ✓' : 'Chọn lớp này') : (it.isLk ? '🔒 Đã khóa' : '🔒 Chọn & Khóa')}</button>
+          </div>
+        </div>`).join('') : `<div class="p-6 text-center text-xs text-slate-500">Không có lớp khớp bộ lọc.</div>`;
+    }
+
+    function pickClassOption(code, optId) {
+      if (state.picker.context === 'step1') {
+        const sc = state.selectedCourses.find(c => normCode(c.courseCode) === code);
+        if (sc) { sc.lockedClass = optId; renderSelectedCourses(); showToast(`Đã khóa mã lớp cho ${code}!`, 'success'); }
+      } else {
+        const sol = state.solutions[state.activeSolutionIdx];
+        const newOpt = state.coursesMap[code]?.options.find(o => o.optionId === optId);
+        if (sol && newOpt) {
+          state.swapHistory.push([...sol.chosenOptions]);
+          const upd = sol.chosenOptions.filter(o => normCode(o.courseCode) !== code); upd.push(newOpt);
+          state.solutions[state.activeSolutionIdx] = evaluateSolution(upd, state.lastConfig || getCurrentConfig());
+          renderSolutionSelector(); renderActiveSolution();
+          showToast(`Đã đổi ${code} sang ${newOpt.displayClassCode}!`, 'success');
+        }
+      }
+      closeClassPickerModal();
+    }
+
+    function undoLastSwap() {
+      if (!state.swapHistory.length) return;
+      state.solutions[state.activeSolutionIdx] = evaluateSolution(state.swapHistory.pop(), state.lastConfig || getCurrentConfig());
+      renderSolutionSelector(); renderActiveSolution();
+    }
+
+    function copySelectedClassCodes() {
+      const sol = state.solutions[state.activeSolutionIdx]; if (!sol) return;
+      const codes = [...new Set(sol.chosenOptions.flatMap(o => o.allClassCodes || [o.classCode]))];
+      const ta = document.createElement('textarea'); ta.value = codes.join('\n'); document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      showToast(`Đã copy ${codes.length} mã lớp (đủ LT & BT)!`, 'success');
+    }
+
+    async function exportActivePlanExcel() {
+      const sol = state.solutions[state.activeSolutionIdx]; if (!sol) return;
+      const XLSXLib = await ensureXLSX(); if (!XLSXLib) return showToast('Không tải được SheetJS.', 'error');
+      const rows = sol.allSessions.sort((a, b) => a.day - b.day || a.startPeriod - b.startPeriod).map(s => ({
+        'Thứ': `Thứ ${s.day}`, 'Kíp': s.kip, 'Tiết': `T${s.startPeriod}-T${s.endPeriod}`, 'Giờ': s.rawTime,
+        'Mã HP': s.courseCode, 'Tên HP': s.courseName, 'Số TC': getCourseCredits(s.courseCode),
+        'Mã lớp': s.classCode, 'Lớp kèm': s.linkedClass || '', 'SLĐK': formatEnrollmentText(s.enrolled, s.maxEnroll), 'Phòng': s.room, 'Ghi chú': s.note || ''
+      }));
+      const cs = getCreditSummary(sol.chosenOptions.map(o => o.courseCode));
+      rows.push({ 'Thứ': 'TỔNG CỘNG', 'Số TC': cs.total, 'Mã HP': `${sol.chosenOptions.length} môn` });
+      const wb = XLSXLib.utils.book_new();
+      XLSXLib.utils.book_append_sheet(wb, XLSXLib.utils.json_to_sheet(rows), 'SmartTKB');
+      XLSXLib.writeFile(wb, `SmartTKB_HUST_PA${state.activeSolutionIdx + 1}.xlsx`);
+    }
+
+    function loadSampleData() {
+      const sample = [
+        { Mã_HP:'MI1131', Tên_HP:'Giải tích III', Khối_lượng:'3(3-1-0-6)', Mã_lớp:'176779', Mã_lớp_kèm:'176779', Loại_lớp:'LT', Thứ:'2', BĐ:'3', KT:'4', Kíp:'Chiều', Thời_gian:'1410-1550', Phòng:'D8-102', SL_ĐK:108, SL_Max:120, Ghi_chú:'ĐTVT-K70C' },
+        { Mã_HP:'MI1131', Tên_HP:'Giải tích III', Khối_lượng:'3(3-1-0-6)', Mã_lớp:'176781', Mã_lớp_kèm:'176779', Loại_lớp:'BT', Thứ:'4', BĐ:'1', KT:'2', Kíp:'Chiều', Thời_gian:'1230-1405', Phòng:'D8-204', SL_ĐK:54, SL_Max:60, Ghi_chú:'ĐTVT-K70C' },
+        { Mã_HP:'MI2010', Tên_HP:'Phương pháp tính', Khối_lượng:'2(2-1-0-4)', Mã_lớp:'179606', Mã_lớp_kèm:'', Loại_lớp:'LT+BT', Thứ:'2', BĐ:'1', KT:'2', Kíp:'Chiều', Thời_gian:'1230-1405', Phòng:'D8-104', SL_ĐK:42, SL_Max:60, Ghi_chú:'ĐTVT-K70C' },
+        { Mã_HP:'MI2020', Tên_HP:'Xác suất thống kê', Khối_lượng:'3(2-2-0-6)', Mã_lớp:'177732', Mã_lớp_kèm:'', Loại_lớp:'LT+BT', Thứ:'4', BĐ:'4', KT:'6', Kíp:'Sáng', Thời_gian:'0920-1145', Phòng:'D5-405', SL_ĐK:68, SL_Max:80, Ghi_chú:'ĐTVT-K70S' },
+        { Mã_HP:'ET2072', Tên_HP:'Lý thuyết thông tin', Khối_lượng:'2(2-0-0-4)', Mã_lớp:'178112', Mã_lớp_kèm:'', Loại_lớp:'LT+BT', Thứ:'2', BĐ:'5', KT:'6', Kíp:'Sáng', Thời_gian:'1010-1145', Phòng:'C7-203', SL_ĐK:47, SL_Max:60, Ghi_chú:'ĐTVT-K70' },
+        { Mã_HP:'ET3210', Tên_HP:'Trường điện từ', Khối_lượng:'3(3-1-0-6)', Mã_lớp:'179584', Mã_lớp_kèm:'', Loại_lớp:'LT+BT', Thứ:'5', BĐ:'1', KT:'3', Kíp:'Chiều', Thời_gian:'1230-1455', Phòng:'D4-104', SL_ĐK:51, SL_Max:60, Ghi_chú:'ĐTVT-K70' },
+        { Mã_HP:'ET3260', Tên_HP:'Kỹ thuật phần mềm ứng dụng', Khối_lượng:'3(2-1-1-6)', Mã_lớp:'178110', Mã_lớp_kèm:'', Loại_lớp:'LT+BT', Thứ:'5', BĐ:'4', KT:'6', Kíp:'Sáng', Thời_gian:'0920-1145', Phòng:'C7-107', SL_ĐK:39, SL_Max:60, Ghi_chú:'ĐTVT-K70' },
+        { Mã_HP:'ET3262', Tên_HP:'Tư duy công nghệ & thiết kế KT', Khối_lượng:'2(2-0-1-4)', Mã_lớp:'179701', Mã_lớp_kèm:'', Loại_lớp:'LT+BT', Thứ:'5', BĐ:'4', KT:'6', Kíp:'Chiều', Thời_gian:'1505-1730', Phòng:'TC-406', SL_ĐK:60, SL_Max:60, Ghi_chú:'Tài năng ĐTVT-K70S' },
+        { Mã_HP:'ET3262', Tên_HP:'Tư duy công nghệ & thiết kế KT', Khối_lượng:'2(2-0-1-4)', Mã_lớp:'179702', Mã_lớp_kèm:'', Loại_lớp:'LT+BT', Thứ:'3', BĐ:'4', KT:'6', Kíp:'Sáng', Thời_gian:'0920-1145', Phòng:'D8-304', SL_ĐK:44, SL_Max:60, Ghi_chú:'ĐTVT-K70' },
+      ];
+      state.excelFileName = 'Du_lieu_mau_HUST.xlsx';
+      state.excelHeaders = Object.keys(sample[0]);
+      state.rawExcelRows = sample;
+      autoDetectColumnMapping(state.excelHeaders);
+      renderColumnMappingUI();
+      applyExcelMapping();
+      state.selectedCourses = ['MI1131', 'MI2010', 'MI2020', 'ET2072', 'ET3210', 'ET3260', 'ET3262'].map(c => ({ courseCode: c, credits: state.coursesMap[c].credits, lockedClass: '' }));
+      state.registeredCredits = 18;
+      document.getElementById('input-registered-credits').value = 18;
+      document.getElementById('note-include-input').value = 'ĐTVT, K70';
+      dedupeSelectedCourses(); renderSelectedCourses();
+      showToast('Đã nạp dữ liệu mẫu HUST (18 TC, có cặp LT+BT MI1131)!', 'success');
+    }
+
+    // =========================================================================
+    // 8. EXPOSE HANDLERS TO WINDOW & INIT DOM
+    // =========================================================================
+    Object.assign(window, {
+      goToStep, loadSampleData, openAuthModal, closeAuthModal, switchAuthTab, handleAuthSubmit, continueAsGuest, handleLogout,
+      openSavedDrawer, closeSavedDrawer, openSaveTkbModal, closeSaveTkbModal, confirmSaveTimetable, loadSavedTimetable, deleteSavedTimetable,
+      saveMapToCloud, saveSettingsToCloud, loadExcelFromUrl, onExcelSheetChange, onHeaderRowChange, setColMap, applyExcelMapping, renderExcelPreviewTable,
+      switchExtractTab, removeOcrImg, runClientOCR, extractFromPastedText, onCreditSettingChange, updateCourseCredits, addManualCourse,
+      removeSelectedCourse, clearSelectedCourses, appendKeyword, updateNoteMatchSummary, clearUploadedMapImage, resetDefaultBuildings,
+      onMapWidthMetersChange, setMapMode, setPendingPin, addOrUpdateBuilding, deleteBuilding, runOptimizerAndShowStep3, selectSolution,
+      flashConflict, setRouteDay, openClassPickerModal, closeClassPickerModal, setPickerDayFilter, unlockPickerCourse, renderClassPickerList,
+      pickClassOption, undoLastSwap, copySelectedClassCodes, exportActivePlanExcel
+    });
+
+    function bindDrop(el, fn) {
+      if (!el) return;
+      ['dragenter', 'dragover'].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); el.classList.add('border-hust-500'); }));
+      ['dragleave', 'drop'].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); el.classList.remove('border-hust-500'); }));
+      el.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) fn(e.dataTransfer.files); });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initFirebase();
+
+      // Reliable file inputs (reset value = '' after read)
+      document.getElementById('excelFileInput').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleExcelFile(f); });
+      bindDrop(document.getElementById('excel-dropzone'), fs => handleExcelFile(fs[0]));
+
+      document.getElementById('imgFileInput').addEventListener('change', e => { if (e.target.files?.length) addOcrImageFiles(e.target.files); e.target.value = ''; });
+      bindDrop(document.getElementById('image-dropzone'), fs => addOcrImageFiles(fs));
+      window.addEventListener('paste', e => { if (state.currentStep !== 1) return; const imgs = Array.from(e.clipboardData?.items || []).filter(i => i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean); if (imgs.length) addOcrImageFiles(imgs); });
+
+      document.getElementById('mapImageInput').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleMapImageFile(f); });
+      bindDrop(document.getElementById('campus-map-dropzone'), fs => handleMapImageFile(fs[0]));
+
+      // Interactive Map Pointer Dragging
+      const mapBox = document.getElementById('campus-map-dropzone');
+      let dragging = null;
+      mapBox.addEventListener('pointerdown', e => {
+        const pin = e.target.closest('.campus-pin');
+        const rect = mapBox.getBoundingClientRect();
+        const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+        const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+        if (state.mapMode === 'pin') {
+          const name = (state.pendingPinName || document.getElementById('quick-pin-name')?.value || '').trim().toUpperCase();
+          if (!name) return showToast('Nhập mã tòa nhà ở ô phía trên trước.', 'warning');
+          state.buildings[name] = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+          state.pendingPinName = ''; renderCampusMap(); renderBuildingsTable(); return;
+        }
+        if (state.mapMode === 'calibrate') {
+          state.calibratePoints.push({ x, y }); renderCampusMap();
+          if (state.calibratePoints.length === 2) {
+            const [a, b] = state.calibratePoints;
+            const frac = Math.hypot((a.x - b.x) / 100, ((a.y - b.y) / 100) * state.mapAspectRatio);
+            document.getElementById('map-mode-subbar').innerHTML = `<span class="font-semibold text-blue-900">Khoảng cách thực tế (m):</span><div class="flex gap-2"><input id="calib-m" type="number" value="200" class="w-20 px-2 py-1 rounded border bg-white text-xs font-bold"/><button type="button" id="calib-ok" class="px-3 py-1 rounded bg-blue-600 text-white text-xs font-bold">Áp dụng</button></div>`;
+            document.getElementById('calib-ok').onclick = () => {
+              const m = Number(document.getElementById('calib-m').value) || 200;
+              const w = Math.max(200, Math.min(2000, Math.round(m / Math.max(0.01, frac))));
+              document.getElementById('map-width-slider').value = w; onMapWidthMetersChange(w); setMapMode('drag');
+              showToast(`Đã hiệu chỉnh chiều rộng bản đồ: ${w}m!`, 'success');
+            };
+          }
+          return;
+        }
+        if (pin && state.mapMode === 'drag') {
+          dragging = pin.dataset.bldg;
+          state.measurePins.push(dragging);
+          if (state.measurePins.length > 2) state.measurePins = [dragging];
+          if (state.measurePins.length === 2 && state.measurePins[0] !== state.measurePins[1]) {
+            showToast(`Khoảng cách ${state.measurePins[0]} → ${state.measurePins[1]}: ~${getWalkingDistanceMeters(state.measurePins[0], state.measurePins[1])}m`, 'info');
+          }
+        }
+      });
+      window.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        const rect = mapBox.getBoundingClientRect();
+        state.buildings[dragging].x = Math.round(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)) * 10) / 10;
+        state.buildings[dragging].y = Math.round(Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)) * 10) / 10;
+        renderCampusMap();
+      });
+      window.addEventListener('pointerup', () => { if (dragging) { dragging = null; renderBuildingsTable(); } });
+      document.getElementById('manual-course-input').addEventListener('keydown', e => { if (e.key === 'Enter') addManualCourse(); });
+      document.getElementById('excel-url-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadExcelFromUrl(); } });
+
+      goToStep(1);
+      renderSelectedCourses();
+      if (window.lucide) lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
